@@ -178,6 +178,17 @@ if(ANDROID)
     list(GET _oo_libomp 0 _oo_libomp)
     message(STATUS "Bundling OpenMP runtime: ${_oo_libomp}")
     set_property(TARGET openorbital APPEND PROPERTY QT_ANDROID_EXTRA_LIBS "${_oo_libomp}")
+
+    # Qt's TLS backend dlopen()s libssl_3.so / libcrypto_3.so at runtime; Android ships
+    # none, so without them every HTTPS request fails. Bundle KDAB android_openssl.
+    set(OPENORBITAL_ANDROID_OPENSSL_DIR "" CACHE PATH "android_openssl/ssl_3/arm64-v8a directory")
+    if(NOT EXISTS "${OPENORBITAL_ANDROID_OPENSSL_DIR}/libssl_3.so"
+       OR NOT EXISTS "${OPENORBITAL_ANDROID_OPENSSL_DIR}/libcrypto_3.so")
+        message(FATAL_ERROR "Set OPENORBITAL_ANDROID_OPENSSL_DIR to KDAB android_openssl ssl_3/arm64-v8a")
+    endif()
+    set_property(TARGET openorbital APPEND PROPERTY QT_ANDROID_EXTRA_LIBS
+        "${OPENORBITAL_ANDROID_OPENSSL_DIR}/libssl_3.so"
+        "${OPENORBITAL_ANDROID_OPENSSL_DIR}/libcrypto_3.so")
 elseif(NOT APPLE)
     include(GNUInstallDirs)
     install(TARGETS openorbital

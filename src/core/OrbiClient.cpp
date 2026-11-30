@@ -218,7 +218,9 @@ void OrbiClient::verifySession(bool fromWebLogin)
         if (httpStatus == 0 || httpStatus >= 400) {
             m_loggedIn = false;
             m_userId.clear();
-            Q_EMIT loginFailed(defaultErr);
+            Q_EMIT loginFailed(httpStatus == 0
+                ? QStringLiteral("orbi.kr 연결 실패: %1").arg(reply->errorString())
+                : defaultErr + QStringLiteral(" (HTTP %1)").arg(httpStatus));
             return;
         }
 

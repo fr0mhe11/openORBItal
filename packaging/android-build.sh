@@ -27,6 +27,11 @@ fi
 
 mkdir -p "${OUT_DIR}" "${DIST_DIR}"
 
+# OpenSSL 3 runtime for Qt's TLS backend (Android ships none).
+if [ ! -f "${OUT_DIR}/android_openssl/ssl_3/arm64-v8a/libssl_3.so" ]; then
+    git clone --depth 1 https://github.com/KDAB/android_openssl.git "${OUT_DIR}/android_openssl"
+fi
+
 echo "==> Building Android arm64-v8a APK (${VERSION}) using ${RUNTIME} (${IMAGE})"
 "${RUNTIME}" run --rm \
     "${EXTRA_RUN_ARGS[@]}" \
@@ -98,6 +103,7 @@ echo "==> Building Android arm64-v8a APK (${VERSION}) using ${RUNTIME} (${IMAGE}
             -DANDROID_ABI=arm64-v8a \
             -DCMAKE_FIND_ROOT_PATH="${QT_ANDROID_PREFIX};${KF6_PREFIX}" \
             -DQT_ADDITIONAL_PACKAGES_PREFIX_PATH="${KF6_PREFIX}" \
+            -DOPENORBITAL_ANDROID_OPENSSL_DIR=/build/android_openssl/ssl_3/arm64-v8a \
             -DBUILD_TESTING=OFF
         cmake --build /build/app --target apk
 
