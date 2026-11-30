@@ -14,14 +14,15 @@ Kirigami.ScrollablePage {
 
     header: Rectangle {
         width: page.width
-        implicitHeight: Math.max(48, loginBarRow.implicitHeight + Kirigami.Units.smallSpacing * 2)
+        implicitHeight: appController.safeTop + Math.max(48, loginBarRow.implicitHeight + Kirigami.Units.smallSpacing * 2)
         color: Kirigami.Theme.backgroundColor
 
         RowLayout {
             id: loginBarRow
             anchors.fill: parent
-            anchors.leftMargin: Kirigami.Units.smallSpacing
-            anchors.rightMargin: Kirigami.Units.smallSpacing
+            anchors.topMargin: appController.safeTop
+            anchors.leftMargin: Kirigami.Units.smallSpacing + appController.safeLeft
+            anchors.rightMargin: Kirigami.Units.smallSpacing + appController.safeRight
             spacing: 0
 
             Controls.ToolButton {
@@ -296,6 +297,10 @@ Kirigami.ScrollablePage {
             opacity: 0.65
             font.pointSize: Kirigami.Theme.smallFont.pointSize
             text: "Apple·카카오·네이버 소셜 로그인과 캡차·2단계 인증 계정은 '소셜 / 웹 로그인'을 사용하세요. (Google 로그인은 정책상 앱 내 브라우저에서 차단될 수 있습니다.)"
+        }
+
+        Item {
+            Layout.preferredHeight: appController.safeBottom + Kirigami.Units.largeSpacing
         }
     }
 

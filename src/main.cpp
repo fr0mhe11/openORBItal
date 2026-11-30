@@ -9,10 +9,15 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QResource>
 #include <QUrl>
+#include <QWindow>
 
 #ifdef Q_OS_ANDROID
 #include <QGuiApplication>
+#ifdef OPENORBITAL_HAS_KICONTHEMES
+#include <KIconTheme>
+#endif
 #else
 #include <QApplication>
 #endif
@@ -29,7 +34,18 @@ int main(int argc, char *argv[])
     }
 
 #ifdef Q_OS_ANDROID
+#ifdef OPENORBITAL_HAS_KICONTHEMES
+    // Must be called before QGuiApplication so KIconEngine & KColorSchemeManager
+    // hook into Qt's icon loader for automatic light/dark SVG recoloring.
+    KIconTheme::initTheme();
+#endif
     QGuiApplication app(argc, argv);
+    QResource::registerResource(QStringLiteral("assets:/share/breeze-icons.rcc"));
+    QIcon::setThemeName(QStringLiteral("breeze"));
+    QIcon::setFallbackThemeName(QStringLiteral("breeze"));
+#ifdef OPENORBITAL_HAS_KICONTHEMES
+    KIconTheme::reconfigure();
+#endif
     if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
         QQuickStyle::setStyle(QStringLiteral("org.kde.breeze"));
     }
@@ -95,6 +111,10 @@ int main(int argc, char *argv[])
     engine.loadFromModule(QStringLiteral("io.github.openorbital"), QStringLiteral("Main"));
     if (engine.rootObjects().isEmpty()) {
         return -1;
+    }
+
+    if (auto *rootWindow = qobject_cast<QWindow *>(engine.rootObjects().constFirst())) {
+        controller.attachWindow(rootWindow);
     }
 
     return app.exec();

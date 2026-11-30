@@ -162,12 +162,14 @@ if(ANDROID)
     find_package(ECM QUIET NO_MODULE)
     if(ECM_FOUND)
         list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
+        include(KDEInstallDirs)
         include(ECMAddAndroidApk)
     endif()
 
     find_package(KF6IconThemes QUIET)
     if(TARGET KF6::IconThemes)
         target_link_libraries(openorbital PRIVATE KF6::IconThemes)
+        target_compile_definitions(openorbital PRIVATE OPENORBITAL_HAS_KICONTHEMES=1)
     endif()
 
     set_target_properties(openorbital PROPERTIES
@@ -216,6 +218,30 @@ if(ANDROID)
             checkmark visibility hint password-show-on password-show-off
             document-open folder
         )
+    endif()
+
+    # Package the full Breeze icon theme as a compressed binary Qt resource
+    # (assets:/share/breeze-icons.rcc -> mounted at :/icons/breeze) so no
+    # Kirigami / Breeze control icon is ever missing on Android.
+    set(_oo_breeze_icons_dir "${CMAKE_BINARY_DIR}/breeze-icons/src/breeze-icons/icons")
+    if(EXISTS "${_oo_breeze_icons_dir}" AND TARGET Qt6::rcc)
+        find_package(Python3 COMPONENTS Interpreter REQUIRED)
+        set(_oo_breeze_rcc "${CMAKE_BINARY_DIR}/breeze-icons.rcc")
+        add_custom_command(
+            OUTPUT "${_oo_breeze_rcc}"
+            COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/packaging/build-breeze-rcc.py"
+                --icons-dir "${_oo_breeze_icons_dir}"
+                --rcc "$<TARGET_FILE:Qt6::rcc>"
+                --output "${_oo_breeze_rcc}"
+                --work-dir "${CMAKE_BINARY_DIR}/breeze-rcc-work"
+            DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/build-breeze-rcc.py"
+            COMMENT "Building full Breeze icon theme resource (breeze-icons.rcc)"
+            VERBATIM
+        )
+        add_custom_target(openorbital_breeze_rcc ALL DEPENDS "${_oo_breeze_rcc}")
+        add_dependencies(openorbital openorbital_breeze_rcc)
+        install(FILES "${_oo_breeze_rcc}" DESTINATION "${CMAKE_INSTALL_DATADIR}")
     endif()
 
     if(COMMAND ecm_add_android_apk)

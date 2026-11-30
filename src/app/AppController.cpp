@@ -9,7 +9,9 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMargins>
 #include <QUrl>
+#include <QWindow>
 
 #include <algorithm>
 
@@ -652,6 +654,34 @@ void AppController::setProgress(int value, int max, bool indeterminate)
     m_progressMax = max;
     m_progressIndeterminate = indeterminate;
     Q_EMIT progressChanged();
+}
+
+void AppController::attachWindow(QWindow *window)
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    if (!window) {
+        return;
+    }
+    auto updateMargins = [this, window]() {
+        const QMargins m = window->safeAreaMargins();
+        if (m_safeTop != m.top()
+            || m_safeBottom != m.bottom()
+            || m_safeLeft != m.left()
+            || m_safeRight != m.right()) {
+            m_safeTop = m.top();
+            m_safeBottom = m.bottom();
+            m_safeLeft = m.left();
+            m_safeRight = m.right();
+            Q_EMIT safeAreaChanged();
+        }
+    };
+    updateMargins();
+    connect(window, &QWindow::safeAreaMarginsChanged, this, [updateMargins](QMargins) {
+        updateMargins();
+    });
+#else
+    Q_UNUSED(window);
+#endif
 }
 
 } // namespace orbi

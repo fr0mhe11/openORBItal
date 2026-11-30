@@ -20,8 +20,7 @@ Kirigami.Dialog {
     customFooterActions: [
         Kirigami.Action {
             text: "삭제"
-            icon.name: appController.isAndroid ? "" : "edit-delete-symbolic"
-            icon.source: appController.isAndroid ? (dialog.iconBase + "trash-symbolic.svg") : ""
+            icon.name: "edit-delete-symbolic"
             icon.color: Kirigami.Theme.textColor
             enabled: countField.text.trim() === String(dialog.deleteCount) && dialog.deleteCount > 0
             onTriggered: {

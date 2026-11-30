@@ -9,7 +9,7 @@ Kirigami.OverlayDrawer {
     readonly property string iconBase: "qrc:/qt/qml/io/github/openorbital/resources/icons/"
 
     edge: Qt.BottomEdge
-    height: Math.min(parent.height * 0.55, Kirigami.Units.gridUnit * 20)
+    height: Math.min(parent.height * 0.55, Kirigami.Units.gridUnit * 20) + appController.safeBottom
     modal: true
 
     contentItem: ColumnLayout {
@@ -77,9 +77,9 @@ Kirigami.OverlayDrawer {
             id: logView
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.leftMargin: Kirigami.Units.mediumSpacing
-            Layout.rightMargin: Kirigami.Units.mediumSpacing
-            Layout.bottomMargin: Kirigami.Units.smallSpacing
+            Layout.leftMargin: Kirigami.Units.mediumSpacing + appController.safeLeft
+            Layout.rightMargin: Kirigami.Units.mediumSpacing + appController.safeRight
+            Layout.bottomMargin: Kirigami.Units.smallSpacing + appController.safeBottom
             clip: true
             model: appController.logModel
 

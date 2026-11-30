@@ -66,9 +66,9 @@ Kirigami.ApplicationWindow {
         }
 
         header: Controls.Control {
-            leftPadding: Kirigami.Units.largeSpacing
+            leftPadding: Kirigami.Units.largeSpacing + appController.safeLeft
             rightPadding: Kirigami.Units.largeSpacing
-            topPadding: Kirigami.Units.largeSpacing
+            topPadding: appController.safeTop + Kirigami.Units.largeSpacing
             bottomPadding: Kirigami.Units.smallSpacing
 
             contentItem: ColumnLayout {
@@ -207,10 +207,10 @@ Kirigami.ApplicationWindow {
 
         // Properly padded full-width sidebar footer with right-aligned controls
         footer: Controls.Control {
-            leftPadding: Kirigami.Units.largeSpacing
+            leftPadding: Kirigami.Units.largeSpacing + appController.safeLeft
             rightPadding: Kirigami.Units.largeSpacing
             topPadding: Kirigami.Units.smallSpacing
-            bottomPadding: Kirigami.Units.largeSpacing
+            bottomPadding: appController.safeBottom + Kirigami.Units.largeSpacing
 
             contentItem: ColumnLayout {
                 spacing: Kirigami.Units.mediumSpacing
@@ -450,7 +450,7 @@ Kirigami.ApplicationWindow {
     // Mobile-native bottom tab bar on narrow screens / Android
     footer: Rectangle {
         visible: !root.wideScreen && appController.loggedIn
-        implicitHeight: visible ? Kirigami.Units.gridUnit * 3.2 : 0
+        implicitHeight: visible ? (Kirigami.Units.gridUnit * 3.2 + appController.safeBottom) : 0
         color: Kirigami.Theme.alternateBackgroundColor
 
         Kirigami.Separator {
@@ -461,10 +461,10 @@ Kirigami.ApplicationWindow {
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: Kirigami.Units.smallSpacing
-            anchors.rightMargin: Kirigami.Units.smallSpacing
+            anchors.leftMargin: Kirigami.Units.smallSpacing + appController.safeLeft
+            anchors.rightMargin: Kirigami.Units.smallSpacing + appController.safeRight
             anchors.topMargin: 4
-            anchors.bottomMargin: 4
+            anchors.bottomMargin: 4 + appController.safeBottom
             spacing: Kirigami.Units.smallSpacing
 
             Repeater {
@@ -536,6 +536,7 @@ Kirigami.ApplicationWindow {
         id: postsPageComponent
         PostsPage {
             sidebarOpen: root.wideScreen ? root.sidebarPinned : drawer.drawerOpen
+            footerSafeBottom: root.wideScreen ? appController.safeBottom : 0
             onToggleSidebarRequested: root.toggleSidebar()
             onOpenLogRequested: logDrawer.open()
             onConfirmDeleteRequested: function(count) {

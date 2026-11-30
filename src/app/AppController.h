@@ -14,6 +14,8 @@
 #include <QString>
 #include <QStringList>
 
+class QWindow;
+
 namespace orbi {
 
 // Central QML-facing controller coordinating auth, fetching, exporting, and batch deletion.
@@ -56,6 +58,10 @@ class AppController : public QObject {
     Q_PROPERTY(int minCooldownSec READ minCooldownSec CONSTANT)
     Q_PROPERTY(int maxUiCooldownSec READ maxUiCooldownSec CONSTANT)
     Q_PROPERTY(bool isAndroid READ isAndroid CONSTANT)
+    Q_PROPERTY(qreal safeTop READ safeTop NOTIFY safeAreaChanged)
+    Q_PROPERTY(qreal safeBottom READ safeBottom NOTIFY safeAreaChanged)
+    Q_PROPERTY(qreal safeLeft READ safeLeft NOTIFY safeAreaChanged)
+    Q_PROPERTY(qreal safeRight READ safeRight NOTIFY safeAreaChanged)
 
 public:
     explicit AppController(QObject *parent = nullptr);
@@ -102,6 +108,11 @@ public:
     [[nodiscard]] int minCooldownSec() const { return config::kMinCooldownSec; }
     [[nodiscard]] int maxUiCooldownSec() const { return config::kUiMaxCooldownSec; }
     [[nodiscard]] bool isAndroid() const;
+    [[nodiscard]] qreal safeTop() const { return m_safeTop; }
+    [[nodiscard]] qreal safeBottom() const { return m_safeBottom; }
+    [[nodiscard]] qreal safeLeft() const { return m_safeLeft; }
+    [[nodiscard]] qreal safeRight() const { return m_safeRight; }
+    void attachWindow(QWindow *window);
 
     Q_INVOKABLE void login(const QString &userId, const QString &password);
     Q_INVOKABLE void startWebLogin();
@@ -136,6 +147,7 @@ Q_SIGNALS:
     void statusTextChanged();
     void cooldownTextChanged();
     void progressChanged();
+    void safeAreaChanged();
 
     void errorOccurred(const QString &title, const QString &message);
     void infoToast(const QString &message);
@@ -177,6 +189,10 @@ private:
     int m_progressValue = 0;
     int m_progressMax = 0;
     bool m_progressIndeterminate = false;
+    qreal m_safeTop = 0.0;
+    qreal m_safeBottom = 0.0;
+    qreal m_safeLeft = 0.0;
+    qreal m_safeRight = 0.0;
 };
 
 } // namespace orbi

@@ -10,6 +10,7 @@ Kirigami.ScrollablePage {
     readonly property bool wideLayout: width >= Kirigami.Units.gridUnit * 44
     readonly property bool selectionMode: appController.mode !== 0
     property bool sidebarOpen: false
+    property real footerSafeBottom: 0
 
     signal toggleSidebarRequested()
     signal openLogRequested()
@@ -31,14 +32,15 @@ Kirigami.ScrollablePage {
         // App bar: menu, title and page actions (icon-only, touch sized)
         Rectangle {
             Layout.fillWidth: true
-            implicitHeight: Math.max(48, appBarRow.implicitHeight + Kirigami.Units.smallSpacing * 2)
+            implicitHeight: appController.safeTop + Math.max(48, appBarRow.implicitHeight + Kirigami.Units.smallSpacing * 2)
             color: Kirigami.Theme.backgroundColor
 
             RowLayout {
                 id: appBarRow
                 anchors.fill: parent
-                anchors.leftMargin: Kirigami.Units.smallSpacing
-                anchors.rightMargin: Kirigami.Units.smallSpacing
+                anchors.topMargin: appController.safeTop
+                anchors.leftMargin: Kirigami.Units.smallSpacing + appController.safeLeft
+                anchors.rightMargin: Kirigami.Units.smallSpacing + appController.safeRight
                 spacing: 0
 
                 component BarButton: Controls.ToolButton {
@@ -271,14 +273,13 @@ Kirigami.ScrollablePage {
             anchors.centerIn: parent
             width: parent.width - (Kirigami.Units.largeSpacing * 4)
             visible: listView.count === 0 && !appController.busy
-            icon.name: appController.isAndroid ? "" : "view-refresh-symbolic"
-            icon.source: appController.isAndroid ? (page.iconBase + "refresh-symbolic.svg") : ""
+            icon.name: "view-refresh-symbolic"
+            icon.color: Kirigami.Theme.textColor
             text: "불러온 글이 없습니다"
             explanation: "아래 버튼을 눌러 내 orbi.kr 글을 불러오세요."
             helpfulAction: Kirigami.Action {
                 text: "불러오기"
-                icon.name: appController.isAndroid ? "" : "view-refresh-symbolic"
-                icon.source: appController.isAndroid ? (page.iconBase + "refresh-symbolic.svg") : ""
+                icon.name: "view-refresh-symbolic"
                 icon.color: Kirigami.Theme.textColor
                 enabled: appController.loggedIn && !appController.busy
                 onTriggered: appController.fetchPosts()
@@ -673,7 +674,7 @@ Kirigami.ScrollablePage {
     // Bottom contextual action bar (thumb-friendly on mobile, crisp on desktop)
     footer: Rectangle {
         visible: appController.postModel.count > 0
-        implicitHeight: footerRow.implicitHeight + Kirigami.Units.mediumSpacing * 2
+        implicitHeight: footerRow.implicitHeight + Kirigami.Units.mediumSpacing * 2 + page.footerSafeBottom
         color: Kirigami.Theme.alternateBackgroundColor
 
         Kirigami.Separator {
@@ -685,10 +686,10 @@ Kirigami.ScrollablePage {
         RowLayout {
             id: footerRow
             anchors.fill: parent
-            anchors.leftMargin: Kirigami.Units.largeSpacing
-            anchors.rightMargin: Kirigami.Units.largeSpacing
+            anchors.leftMargin: Kirigami.Units.largeSpacing + appController.safeLeft
+            anchors.rightMargin: Kirigami.Units.largeSpacing + appController.safeRight
             anchors.topMargin: Kirigami.Units.mediumSpacing
-            anchors.bottomMargin: Kirigami.Units.mediumSpacing
+            anchors.bottomMargin: Kirigami.Units.mediumSpacing + page.footerSafeBottom
             spacing: Kirigami.Units.mediumSpacing
 
             Controls.Label {
