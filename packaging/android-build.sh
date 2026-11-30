@@ -11,6 +11,7 @@ DIST_DIR="${ROOT_DIR}/dist_pkgs"
 IMAGE="${KDE_ANDROID_IMAGE:-invent-registry.kde.org/sysadmin/ci-images/android-qt611:latest}"
 QT_VER="${QT_ANDROID_VERSION:-6.11.2}"
 KF6_VER="${KF6_ANDROID_VERSION:-6.32.0}"
+PLASMA_VER="${PLASMA_ANDROID_VERSION:-6.8.3}"
 VERSION="$(sed -nE 's/^[[:space:]]*VERSION[[:space:]]+([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "${ROOT_DIR}/CMakeLists.txt" | head -n 1)"
 
 if command -v podman >/dev/null 2>&1; then
@@ -39,6 +40,7 @@ echo "==> Building Android arm64-v8a APK (${VERSION}) using ${RUNTIME} (${IMAGE}
     -v "${OUT_DIR}:/build:z" \
     -e "QT_VER=${QT_VER}" \
     -e "KF6_VER=${KF6_VER}" \
+    -e "PLASMA_VER=${PLASMA_VER}" \
     -w /build \
     "${IMAGE}" \
     bash -lc '
@@ -87,6 +89,76 @@ echo "==> Building Android arm64-v8a APK (${VERSION}) using ${RUNTIME} (${IMAGE}
                 -DBUILD_QCH=OFF
             cmake --build /tmp/build-kirigami
             cmake --install /tmp/build-kirigami
+        fi
+
+        # 2b. Cross-compile KF6Config, KF6GuiAddons, and qqc2-breeze-style (org.kde.breeze) once
+        if [ ! -f "${KF6_PREFIX}/lib/qml/org/kde/breeze/qmldir" ]; then
+            echo "==> Building KF6Config, KF6GuiAddons & qqc2-breeze-style ${PLASMA_VER} for android_arm64_v8a"
+            mkdir -p /tmp/kf6-src "${KF6_PREFIX}"
+            cd /tmp/kf6-src
+
+            if [ ! -f "${KF6_PREFIX}/lib/cmake/KF6Config/KF6ConfigConfig.cmake" ]; then
+                curl -fL -o kconfig.tar.xz "https://download.kde.org/stable/frameworks/${KF6_MAJOR_MINOR}/kconfig-${KF6_VER}.tar.xz"
+                tar xf kconfig.tar.xz
+                "${QT_ANDROID_PREFIX}/bin/qt-cmake" -S "kconfig-${KF6_VER}" -B /tmp/build-kconfig -G Ninja \
+                    -DCMAKE_BUILD_TYPE=Release \
+                    -DCMAKE_INSTALL_PREFIX="${KF6_PREFIX}" \
+                    -DQT_HOST_PATH="${QT_HOST_PATH}" \
+                    -DANDROID_SDK_ROOT="${ANDROID_SDK_ROOT}" \
+                    -DANDROID_NDK_ROOT="${ANDROID_NDK_ROOT}" \
+                    -DANDROID_ABI=arm64-v8a \
+                    -DCMAKE_FIND_ROOT_PATH="${QT_ANDROID_PREFIX};${KF6_PREFIX}" \
+                    -DKCONFIG_USE_DBUS=OFF \
+                    -DKCONFIG_USE_GUI=ON \
+                    -DKCONFIG_USE_QML=OFF \
+                    -DBUILD_TESTING=OFF \
+                    -DBUILD_QCH=OFF
+                cmake --build /tmp/build-kconfig
+                cmake --install /tmp/build-kconfig
+            fi
+
+            if [ ! -f "${KF6_PREFIX}/lib/cmake/KF6GuiAddons/KF6GuiAddonsConfig.cmake" ]; then
+                curl -fL -o kguiaddons.tar.xz "https://download.kde.org/stable/frameworks/${KF6_MAJOR_MINOR}/kguiaddons-${KF6_VER}.tar.xz"
+                tar xf kguiaddons.tar.xz
+                sed -i -E "s/add_subdirectory\(android\)//g" "kguiaddons-${KF6_VER}/src/CMakeLists.txt"
+                "${QT_ANDROID_PREFIX}/bin/qt-cmake" -S "kguiaddons-${KF6_VER}" -B /tmp/build-kguiaddons -G Ninja \
+                    -DCMAKE_BUILD_TYPE=Release \
+                    -DCMAKE_INSTALL_PREFIX="${KF6_PREFIX}" \
+                    -DQT_HOST_PATH="${QT_HOST_PATH}" \
+                    -DANDROID_SDK_ROOT="${ANDROID_SDK_ROOT}" \
+                    -DANDROID_NDK_ROOT="${ANDROID_NDK_ROOT}" \
+                    -DANDROID_ABI=arm64-v8a \
+                    -DCMAKE_FIND_ROOT_PATH="${QT_ANDROID_PREFIX};${KF6_PREFIX}" \
+                    -DWITH_WAYLAND=OFF \
+                    -DWITH_X11=OFF \
+                    -DBUILD_GEO_SCHEME_HANDLER=OFF \
+                    -DBUILD_TESTING=OFF \
+                    -DBUILD_QCH=OFF
+                cmake --build /tmp/build-kguiaddons
+                cmake --install /tmp/build-kguiaddons
+            fi
+
+            curl -fL -o qqc2-breeze-style.tar.xz "https://download.kde.org/stable/plasma/${PLASMA_VER}/qqc2-breeze-style-${PLASMA_VER}.tar.xz"
+            tar xf qqc2-breeze-style.tar.xz
+            # Build only the pure QML Breeze style (org.kde.breeze + org.kde.breeze.impl)
+            # without desktop-only ColorScheme/IconThemes integration.
+            sed -i -E \
+                -e "s/ColorScheme IconThemes//g" \
+                -e "s/add_subdirectory\(kirigami-plasmadesktop-integration\)//g" \
+                -e "/install\(EXPORT QQC2BreezeStyleTargets/d" \
+                "qqc2-breeze-style-${PLASMA_VER}/CMakeLists.txt"
+            "${QT_ANDROID_PREFIX}/bin/qt-cmake" -S "qqc2-breeze-style-${PLASMA_VER}" -B /tmp/build-breeze -G Ninja \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_INSTALL_PREFIX="${KF6_PREFIX}" \
+                -DQT_HOST_PATH="${QT_HOST_PATH}" \
+                -DANDROID_SDK_ROOT="${ANDROID_SDK_ROOT}" \
+                -DANDROID_NDK_ROOT="${ANDROID_NDK_ROOT}" \
+                -DANDROID_ABI=arm64-v8a \
+                -DCMAKE_FIND_ROOT_PATH="${QT_ANDROID_PREFIX};${KF6_PREFIX}" \
+                -DUSE_DBUS=OFF \
+                -DBUILD_TESTING=OFF
+            cmake --build /tmp/build-breeze
+            cmake --install /tmp/build-breeze
         fi
 
         # androiddeployqt looks for <extraPrefixDir>/qml, while KF6 installs QML under lib/qml.
