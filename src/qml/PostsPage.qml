@@ -19,75 +19,97 @@ Kirigami.ScrollablePage {
         ? "읽기 전용"
         : (appController.mode === 1 ? "삭제 모드" : "백업 모드")
 
-    titleDelegate: RowLayout {
-        spacing: Kirigami.Units.smallSpacing
+    // We draw our own compact app bar inside `header` (no Kirigami global toolbar,
+    // no bottom "page actions" strip on mobile).
+    globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
 
-        Controls.ToolButton {
-            implicitWidth: 34
-            implicitHeight: 34
-            Controls.ToolTip.visible: hovered
-            Controls.ToolTip.text: page.sidebarOpen ? "사이드바 숨기기" : "사이드바 열기"
-            onClicked: page.toggleSidebarRequested()
-            contentItem: Item {
-                Kirigami.Icon {
-                    anchors.centerIn: parent
-                    width: 18
-                    height: 18
-                    source: page.iconBase + "menu-symbolic.svg"
-                    isMask: true
-                    color: Kirigami.Theme.textColor
-                }
-            }
-        }
-
-        Kirigami.Heading {
-            Layout.fillWidth: true
-            text: page.title
-            level: 2
-            elide: Text.ElideRight
-        }
-    }
-
-    actions: [
-        Kirigami.Action {
-            text: "불러오기"
-            icon.name: appController.isAndroid ? "" : "view-refresh-symbolic"
-            icon.source: appController.isAndroid ? (page.iconBase + "refresh-symbolic.svg") : ""
-            icon.color: Kirigami.Theme.textColor
-            enabled: appController.loggedIn && !appController.busy
-            onTriggered: appController.fetchPosts()
-        },
-        Kirigami.Action {
-            text: appController.postModel.allSelected ? "선택 해제" : "모두 선택"
-            icon.name: appController.isAndroid ? "" : "edit-select-all-symbolic"
-            icon.source: appController.isAndroid ? (page.iconBase + "check-all-symbolic.svg") : ""
-            icon.color: Kirigami.Theme.textColor
-            visible: page.selectionMode
-            enabled: appController.postModel.count > 0 && !appController.busy
-            onTriggered: appController.postModel.setAllChecked(!appController.postModel.allSelected)
-        },
-        Kirigami.Action {
-            text: "중단"
-            icon.name: appController.isAndroid ? "" : "process-stop-symbolic"
-            icon.source: appController.isAndroid ? (page.iconBase + "stop-symbolic.svg") : ""
-            icon.color: Kirigami.Theme.textColor
-            visible: appController.busy && appController.cancellable
-            enabled: !appController.stopRequested
-            onTriggered: appController.requestStop()
-        },
-        Kirigami.Action {
-            text: "로그"
-            icon.name: appController.isAndroid ? "" : "view-list-text-symbolic"
-            icon.source: appController.isAndroid ? (page.iconBase + "log-symbolic.svg") : ""
-            icon.color: Kirigami.Theme.textColor
-            displayHint: Kirigami.DisplayHint.IconOnly
-            onTriggered: page.openLogRequested()
-        }
-    ]
 
     header: ColumnLayout {
         width: page.width
         spacing: 0
+
+        // App bar: menu, title and page actions (icon-only, touch sized)
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: Math.max(48, appBarRow.implicitHeight + Kirigami.Units.smallSpacing * 2)
+            color: Kirigami.Theme.backgroundColor
+
+            RowLayout {
+                id: appBarRow
+                anchors.fill: parent
+                anchors.leftMargin: Kirigami.Units.smallSpacing
+                anchors.rightMargin: Kirigami.Units.smallSpacing
+                spacing: 0
+
+                component BarButton: Controls.ToolButton {
+                    id: barBtn
+                    property string iconFile
+                    property string tip
+                    implicitWidth: 44
+                    implicitHeight: 44
+                    Controls.ToolTip.visible: hovered && tip.length > 0
+                    Controls.ToolTip.text: tip
+                    contentItem: Item {
+                        Kirigami.Icon {
+                            anchors.centerIn: parent
+                            width: 22
+                            height: 22
+                            source: page.iconBase + barBtn.iconFile
+                            isMask: true
+                            color: barBtn.enabled
+                                ? Kirigami.Theme.textColor
+                                : Kirigami.Theme.disabledTextColor
+                        }
+                    }
+                }
+
+                BarButton {
+                    iconFile: "menu-symbolic.svg"
+                    tip: page.sidebarOpen ? "사이드바 숨기기" : "사이드바 열기"
+                    onClicked: page.toggleSidebarRequested()
+                }
+
+                Kirigami.Heading {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Kirigami.Units.smallSpacing
+                    text: page.title
+                    level: 2
+                    elide: Text.ElideRight
+                }
+
+                BarButton {
+                    visible: appController.busy && appController.cancellable
+                    enabled: !appController.stopRequested
+                    iconFile: "stop-symbolic.svg"
+                    tip: "중단"
+                    onClicked: appController.requestStop()
+                }
+                BarButton {
+                    iconFile: "refresh-symbolic.svg"
+                    tip: "불러오기"
+                    enabled: appController.loggedIn && !appController.busy
+                    onClicked: appController.fetchPosts()
+                }
+                BarButton {
+                    visible: page.selectionMode
+                    iconFile: "check-all-symbolic.svg"
+                    tip: appController.postModel.allSelected ? "선택 해제" : "모두 선택"
+                    enabled: appController.postModel.count > 0 && !appController.busy
+                    onClicked: appController.postModel.setAllChecked(!appController.postModel.allSelected)
+                }
+                BarButton {
+                    iconFile: "log-symbolic.svg"
+                    tip: "활동 로그"
+                    onClicked: page.openLogRequested()
+                }
+            }
+
+            Kirigami.Separator {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+            }
+        }
 
         // Compact status / mode hints strip
         Rectangle {
