@@ -12,32 +12,49 @@ Kirigami.ScrollablePage {
 
     title: "로그인"
 
-    titleDelegate: RowLayout {
-        spacing: Kirigami.Units.smallSpacing
+    header: Rectangle {
+        width: page.width
+        implicitHeight: Math.max(48, loginBarRow.implicitHeight + Kirigami.Units.smallSpacing * 2)
+        color: Kirigami.Theme.backgroundColor
 
-        Controls.ToolButton {
-            implicitWidth: 34
-            implicitHeight: 34
-            Controls.ToolTip.visible: hovered
-            Controls.ToolTip.text: page.sidebarOpen ? "사이드바 숨기기" : "사이드바 열기"
-            onClicked: page.toggleSidebarRequested()
-            contentItem: Item {
-                Kirigami.Icon {
-                    anchors.centerIn: parent
-                    width: 18
-                    height: 18
-                    source: page.iconBase + "menu-symbolic.svg"
-                    isMask: true
-                    color: Kirigami.Theme.textColor
+        RowLayout {
+            id: loginBarRow
+            anchors.fill: parent
+            anchors.leftMargin: Kirigami.Units.smallSpacing
+            anchors.rightMargin: Kirigami.Units.smallSpacing
+            spacing: 0
+
+            Controls.ToolButton {
+                implicitWidth: 44
+                implicitHeight: 44
+                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.text: page.sidebarOpen ? "사이드바 숨기기" : "사이드바 열기"
+                onClicked: page.toggleSidebarRequested()
+                contentItem: Item {
+                    Kirigami.Icon {
+                        anchors.centerIn: parent
+                        width: 22
+                        height: 22
+                        source: page.iconBase + "menu-symbolic.svg"
+                        isMask: true
+                        color: Kirigami.Theme.textColor
+                    }
                 }
+            }
+
+            Kirigami.Heading {
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.smallSpacing
+                text: page.title
+                level: 2
+                elide: Text.ElideRight
             }
         }
 
-        Kirigami.Heading {
-            Layout.fillWidth: true
-            text: page.title
-            level: 2
-            elide: Text.ElideRight
+        Kirigami.Separator {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
         }
     }
 

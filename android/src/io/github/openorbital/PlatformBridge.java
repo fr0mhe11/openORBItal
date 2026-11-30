@@ -2,6 +2,7 @@ package io.github.openorbital;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.os.PowerManager;
 import android.view.WindowManager;
 
@@ -17,6 +18,15 @@ public final class PlatformBridge {
 
     private static native void nativeOnWebLoginCookies(String cookieHeader);
     private static native void nativeOnWebLoginCancelled();
+
+    public static boolean isNightMode(final Activity activity) {
+        if (activity == null || activity.getResources() == null) {
+            return true;
+        }
+        int uiMode = activity.getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK;
+        return uiMode == Configuration.UI_MODE_NIGHT_YES;
+    }
 
     public static void openWebLogin(final Activity activity, final String entryUrl) {
         if (activity == null) {

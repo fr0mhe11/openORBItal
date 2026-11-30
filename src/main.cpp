@@ -13,7 +13,9 @@
 
 #ifdef Q_OS_ANDROID
 #include <QColor>
+#include <QCoreApplication>
 #include <QGuiApplication>
+#include <QJniObject>
 #include <QPalette>
 #include <QStyleHints>
 #else
@@ -113,13 +115,32 @@ int main(int argc, char *argv[])
     if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
         QQuickStyle::setStyle(QStringLiteral("org.kde.breeze"));
     }
-    auto applyAndroidPalette = [](Qt::ColorScheme scheme) {
-        const bool dark = (scheme == Qt::ColorScheme::Dark);
-        QGuiApplication::setPalette(makeBreezePalette(dark));
+    auto detectAndroidDark = []() -> bool {
+        if (QStyleHints *hints = QGuiApplication::styleHints()) {
+            const Qt::ColorScheme scheme = hints->colorScheme();
+            if (scheme == Qt::ColorScheme::Dark) {
+                return true;
+            }
+            if (scheme == Qt::ColorScheme::Light) {
+                return false;
+            }
+        }
+        const QJniObject activity = QNativeInterface::QAndroidApplication::context();
+        if (activity.isValid()) {
+            return QJniObject::callStaticMethod<jboolean>(
+                "io/github/openorbital/PlatformBridge",
+                "isNightMode",
+                "(Landroid/app/Activity;)Z",
+                activity.object()) != JNI_FALSE;
+        }
+        return true;
     };
+    const bool initialAndroidDark = detectAndroidDark();
+    QGuiApplication::setPalette(makeBreezePalette(initialAndroidDark));
     if (QStyleHints *hints = QGuiApplication::styleHints()) {
-        applyAndroidPalette(hints->colorScheme());
-        QObject::connect(hints, &QStyleHints::colorSchemeChanged, &app, applyAndroidPalette);
+        QObject::connect(hints, &QStyleHints::colorSchemeChanged, &app, [](Qt::ColorScheme scheme) {
+            QGuiApplication::setPalette(makeBreezePalette(scheme == Qt::ColorScheme::Dark));
+        });
     }
 #else
     // Prevent external key-logging or remote DevTools inspection of the login browser.
@@ -172,6 +193,11 @@ int main(int argc, char *argv[])
 
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("appController"), &controller);
+#ifdef Q_OS_ANDROID
+    engine.rootContext()->setContextProperty(QStringLiteral("androidDarkMode"), initialAndroidDark);
+#else
+    engine.rootContext()->setContextProperty(QStringLiteral("androidDarkMode"), false);
+#endif
 
     QObject::connect(
         &engine,
