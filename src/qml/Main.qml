@@ -7,47 +7,6 @@ import org.kde.kirigami as Kirigami
 Kirigami.ApplicationWindow {
     id: root
 
-    // On Android, Kirigami's fallback BasicTheme does not follow QPalette or system
-    // night mode automatically, so apply the Breeze Dark / Light palette explicitly
-    // on the root window (all child pages and org.kde.breeze controls inherit it).
-    Kirigami.Theme.inherit: !appController.isAndroid
-    Kirigami.Theme.backgroundColor: appController.isAndroid
-        ? (androidDarkMode ? "#1b1e20" : "#eff0f1")
-        : undefined
-    Kirigami.Theme.alternateBackgroundColor: appController.isAndroid
-        ? (androidDarkMode ? "#232629" : "#fcfcfc")
-        : undefined
-    Kirigami.Theme.textColor: appController.isAndroid
-        ? (androidDarkMode ? "#fcfcfc" : "#232629")
-        : undefined
-    Kirigami.Theme.disabledTextColor: appController.isAndroid
-        ? "#7f8c8d"
-        : undefined
-    Kirigami.Theme.highlightColor: appController.isAndroid
-        ? (androidDarkMode ? "#1abc9c" : "#16a085")
-        : undefined
-    Kirigami.Theme.highlightedTextColor: appController.isAndroid
-        ? "#fcfcfc"
-        : undefined
-    Kirigami.Theme.hoverColor: appController.isAndroid
-        ? (androidDarkMode ? "#2c3136" : "#dde1e4")
-        : undefined
-    Kirigami.Theme.focusColor: appController.isAndroid
-        ? (androidDarkMode ? "#1abc9c" : "#16a085")
-        : undefined
-    Kirigami.Theme.linkColor: appController.isAndroid
-        ? "#2980b9"
-        : undefined
-    Kirigami.Theme.positiveTextColor: appController.isAndroid
-        ? "#27ae60"
-        : undefined
-    Kirigami.Theme.neutralTextColor: appController.isAndroid
-        ? "#f67400"
-        : undefined
-    Kirigami.Theme.negativeTextColor: appController.isAndroid
-        ? "#da4453"
-        : undefined
-
     pageStack.globalToolBar.style: Kirigami.ApplicationHeaderStyle.None
 
     readonly property string iconBase: "qrc:/qt/qml/io/github/openorbital/resources/icons/"
@@ -84,6 +43,7 @@ Kirigami.ApplicationWindow {
         modal: !root.wideScreen || !root.sidebarPinned
         collapsible: false
         handleVisible: false
+        handle: Item {}
         drawerOpen: !modal
         width: Kirigami.Units.gridUnit * 16
 

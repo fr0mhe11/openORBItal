@@ -159,10 +159,21 @@ set_target_properties(openorbital PROPERTIES
 )
 
 if(ANDROID)
+    find_package(ECM QUIET NO_MODULE)
+    if(ECM_FOUND)
+        list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
+        include(ECMAddAndroidApk)
+    endif()
+
+    find_package(KF6IconThemes QUIET)
+    if(TARGET KF6::IconThemes)
+        target_link_libraries(openorbital PRIVATE KF6::IconThemes)
+    endif()
+
     set_target_properties(openorbital PROPERTIES
         QT_ANDROID_PACKAGE_NAME "io.github.openorbital"
         QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
-        QT_ANDROID_MIN_SDK_VERSION 26
+        QT_ANDROID_MIN_SDK_VERSION 28
         QT_ANDROID_TARGET_SDK_VERSION 34
         QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
         QT_ANDROID_VERSION_CODE 400
@@ -172,23 +183,51 @@ if(ANDROID)
     # which Android does not provide at runtime -> bundle it into the APK.
     file(GLOB _oo_libomp
         "${CMAKE_ANDROID_NDK}/toolchains/llvm/prebuilt/*/lib/clang/*/lib/linux/aarch64/libomp.so")
-    if(NOT _oo_libomp)
-        message(FATAL_ERROR "NDK libomp.so (aarch64) not found under ${CMAKE_ANDROID_NDK}")
+    if(_oo_libomp)
+        list(GET _oo_libomp 0 _oo_libomp)
+        message(STATUS "Bundling OpenMP runtime: ${_oo_libomp}")
+        set_property(TARGET openorbital APPEND PROPERTY QT_ANDROID_EXTRA_LIBS "${_oo_libomp}")
     endif()
-    list(GET _oo_libomp 0 _oo_libomp)
-    message(STATUS "Bundling OpenMP runtime: ${_oo_libomp}")
-    set_property(TARGET openorbital APPEND PROPERTY QT_ANDROID_EXTRA_LIBS "${_oo_libomp}")
 
-    # Qt's TLS backend dlopen()s libssl_3.so / libcrypto_3.so at runtime; Android ships
-    # none, so without them every HTTPS request fails. Bundle KDAB android_openssl.
+    # Optional OpenSSL 3 runtime override when building outside KDE Craft.
     set(OPENORBITAL_ANDROID_OPENSSL_DIR "" CACHE PATH "android_openssl/ssl_3/arm64-v8a directory")
-    if(NOT EXISTS "${OPENORBITAL_ANDROID_OPENSSL_DIR}/libssl_3.so"
-       OR NOT EXISTS "${OPENORBITAL_ANDROID_OPENSSL_DIR}/libcrypto_3.so")
-        message(FATAL_ERROR "Set OPENORBITAL_ANDROID_OPENSSL_DIR to KDAB android_openssl ssl_3/arm64-v8a")
+    if(OPENORBITAL_ANDROID_OPENSSL_DIR
+       AND EXISTS "${OPENORBITAL_ANDROID_OPENSSL_DIR}/libssl_3.so"
+       AND EXISTS "${OPENORBITAL_ANDROID_OPENSSL_DIR}/libcrypto_3.so")
+        set_property(TARGET openorbital APPEND PROPERTY QT_ANDROID_EXTRA_LIBS
+            "${OPENORBITAL_ANDROID_OPENSSL_DIR}/libssl_3.so"
+            "${OPENORBITAL_ANDROID_OPENSSL_DIR}/libcrypto_3.so")
     endif()
-    set_property(TARGET openorbital APPEND PROPERTY QT_ANDROID_EXTRA_LIBS
-        "${OPENORBITAL_ANDROID_OPENSSL_DIR}/libssl_3.so"
-        "${OPENORBITAL_ANDROID_OPENSSL_DIR}/libcrypto_3.so")
+
+    include(GNUInstallDirs)
+    install(TARGETS openorbital
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    )
+
+    if(COMMAND kirigami_package_breeze_icons)
+        kirigami_package_breeze_icons(ICONS
+            list-add list-remove
+            dialog-ok dialog-cancel
+            application-menu overflow-menu
+            go-previous go-next go-up go-down
+            arrow-up arrow-down arrow-left arrow-right
+            edit-clear edit-delete view-refresh
+            checkmark visibility hint password-show-on password-show-off
+            document-open folder
+        )
+    endif()
+
+    if(COMMAND ecm_add_android_apk)
+        # Skip ECM's F-Droid fastlane metadata scan (which expects legacy manifest package="...").
+        if(NOT TARGET create-apk)
+            add_custom_target(create-apk)
+        endif()
+        if(NOT TARGET create-fastlane)
+            add_custom_target(create-fastlane)
+        endif()
+        ecm_add_android_apk(openorbital ANDROID_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android")
+    endif()
 elseif(NOT APPLE)
     include(GNUInstallDirs)
     install(TARGETS openorbital

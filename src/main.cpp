@@ -12,94 +12,12 @@
 #include <QUrl>
 
 #ifdef Q_OS_ANDROID
-#include <QColor>
-#include <QCoreApplication>
 #include <QGuiApplication>
-#include <QJniObject>
-#include <QPalette>
-#include <QStyleHints>
 #else
 #include <QApplication>
 #endif
 
 #include <cstring>
-
-#ifdef Q_OS_ANDROID
-namespace {
-
-QPalette makeBreezePalette(bool dark)
-{
-    QPalette pal;
-    if (dark) {
-        const QColor window(QStringLiteral("#1b1e20"));
-        const QColor base(QStringLiteral("#232629"));
-        const QColor altBase(QStringLiteral("#2a2e32"));
-        const QColor button(QStringLiteral("#2a2e32"));
-        const QColor text(QStringLiteral("#fcfcfc"));
-        const QColor disabledText(QStringLiteral("#7f8c8d"));
-        const QColor highlight(QStringLiteral("#3daee9"));
-        const QColor highlightedText(QStringLiteral("#fcfcfc"));
-        const QColor link(QStringLiteral("#2980b9"));
-
-        pal.setColor(QPalette::Window, window);
-        pal.setColor(QPalette::WindowText, text);
-        pal.setColor(QPalette::Base, base);
-        pal.setColor(QPalette::AlternateBase, altBase);
-        pal.setColor(QPalette::ToolTipBase, altBase);
-        pal.setColor(QPalette::ToolTipText, text);
-        pal.setColor(QPalette::Text, text);
-        pal.setColor(QPalette::PlaceholderText, disabledText);
-        pal.setColor(QPalette::Button, button);
-        pal.setColor(QPalette::ButtonText, text);
-        pal.setColor(QPalette::BrightText, Qt::white);
-        pal.setColor(QPalette::Highlight, highlight);
-        pal.setColor(QPalette::HighlightedText, highlightedText);
-        pal.setColor(QPalette::Link, link);
-        pal.setColor(QPalette::Mid, QColor(QStringLiteral("#3b4045")));
-        pal.setColor(QPalette::Dark, QColor(QStringLiteral("#141719")));
-        pal.setColor(QPalette::Light, QColor(QStringLiteral("#3b4045")));
-
-        pal.setColor(QPalette::Disabled, QPalette::WindowText, disabledText);
-        pal.setColor(QPalette::Disabled, QPalette::Text, disabledText);
-        pal.setColor(QPalette::Disabled, QPalette::ButtonText, disabledText);
-    } else {
-        const QColor window(QStringLiteral("#eff0f1"));
-        const QColor base(QStringLiteral("#fcfcfc"));
-        const QColor altBase(QStringLiteral("#f7f7f7"));
-        const QColor button(QStringLiteral("#fcfcfc"));
-        const QColor text(QStringLiteral("#232629"));
-        const QColor disabledText(QStringLiteral("#7f8c8d"));
-        const QColor highlight(QStringLiteral("#3daee9"));
-        const QColor highlightedText(QStringLiteral("#fcfcfc"));
-        const QColor link(QStringLiteral("#2980b9"));
-
-        pal.setColor(QPalette::Window, window);
-        pal.setColor(QPalette::WindowText, text);
-        pal.setColor(QPalette::Base, base);
-        pal.setColor(QPalette::AlternateBase, altBase);
-        pal.setColor(QPalette::ToolTipBase, base);
-        pal.setColor(QPalette::ToolTipText, text);
-        pal.setColor(QPalette::Text, text);
-        pal.setColor(QPalette::PlaceholderText, disabledText);
-        pal.setColor(QPalette::Button, button);
-        pal.setColor(QPalette::ButtonText, text);
-        pal.setColor(QPalette::BrightText, Qt::white);
-        pal.setColor(QPalette::Highlight, highlight);
-        pal.setColor(QPalette::HighlightedText, highlightedText);
-        pal.setColor(QPalette::Link, link);
-        pal.setColor(QPalette::Mid, QColor(QStringLiteral("#bdc3c7")));
-        pal.setColor(QPalette::Dark, QColor(QStringLiteral("#95a5a6")));
-        pal.setColor(QPalette::Light, Qt::white);
-
-        pal.setColor(QPalette::Disabled, QPalette::WindowText, disabledText);
-        pal.setColor(QPalette::Disabled, QPalette::Text, disabledText);
-        pal.setColor(QPalette::Disabled, QPalette::ButtonText, disabledText);
-    }
-    return pal;
-}
-
-} // namespace
-#endif
 
 int main(int argc, char *argv[])
 {
@@ -114,33 +32,6 @@ int main(int argc, char *argv[])
     QGuiApplication app(argc, argv);
     if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
         QQuickStyle::setStyle(QStringLiteral("org.kde.breeze"));
-    }
-    auto detectAndroidDark = []() -> bool {
-        if (QStyleHints *hints = QGuiApplication::styleHints()) {
-            const Qt::ColorScheme scheme = hints->colorScheme();
-            if (scheme == Qt::ColorScheme::Dark) {
-                return true;
-            }
-            if (scheme == Qt::ColorScheme::Light) {
-                return false;
-            }
-        }
-        const QJniObject activity = QNativeInterface::QAndroidApplication::context();
-        if (activity.isValid()) {
-            return QJniObject::callStaticMethod<jboolean>(
-                "io/github/openorbital/PlatformBridge",
-                "isNightMode",
-                "(Landroid/app/Activity;)Z",
-                activity.object()) != JNI_FALSE;
-        }
-        return true;
-    };
-    const bool initialAndroidDark = detectAndroidDark();
-    QGuiApplication::setPalette(makeBreezePalette(initialAndroidDark));
-    if (QStyleHints *hints = QGuiApplication::styleHints()) {
-        QObject::connect(hints, &QStyleHints::colorSchemeChanged, &app, [](Qt::ColorScheme scheme) {
-            QGuiApplication::setPalette(makeBreezePalette(scheme == Qt::ColorScheme::Dark));
-        });
     }
 #else
     // Prevent external key-logging or remote DevTools inspection of the login browser.
@@ -193,11 +84,6 @@ int main(int argc, char *argv[])
 
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("appController"), &controller);
-#ifdef Q_OS_ANDROID
-    engine.rootContext()->setContextProperty(QStringLiteral("androidDarkMode"), initialAndroidDark);
-#else
-    engine.rootContext()->setContextProperty(QStringLiteral("androidDarkMode"), false);
-#endif
 
     QObject::connect(
         &engine,
