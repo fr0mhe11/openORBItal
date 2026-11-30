@@ -167,6 +167,17 @@ if(ANDROID)
         QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
         QT_ANDROID_VERSION_CODE 400
     )
+
+    # libKirigamiPlatform.so is linked against the NDK's OpenMP runtime (libomp.so),
+    # which Android does not provide at runtime -> bundle it into the APK.
+    file(GLOB _oo_libomp
+        "${CMAKE_ANDROID_NDK}/toolchains/llvm/prebuilt/*/lib/clang/*/lib/linux/aarch64/libomp.so")
+    if(NOT _oo_libomp)
+        message(FATAL_ERROR "NDK libomp.so (aarch64) not found under ${CMAKE_ANDROID_NDK}")
+    endif()
+    list(GET _oo_libomp 0 _oo_libomp)
+    message(STATUS "Bundling OpenMP runtime: ${_oo_libomp}")
+    set_property(TARGET openorbital APPEND PROPERTY QT_ANDROID_EXTRA_LIBS "${_oo_libomp}")
 elseif(NOT APPLE)
     include(GNUInstallDirs)
     install(TARGETS openorbital
