@@ -1,50 +1,54 @@
-# openORBItal
-내 orbi.kr 계정의 글을 목록으로 보고, 체크박스로 골라 백업하거나 삭제하는 데스크톱 도구.
-- 당신의 디지털 풋프린트를 안전하게 지우세요!
-- QT 프레임워크로 시스템 테마에 맞춰 theming 이 가능!
-- secure & safe !
+# openORBItal (v0.4.0)
 
-[![](https://github.com/fr0mhe11/openORBItal/blob/main/logo.png?raw=truehttps://github.com/fr0mhe11/openORBItal/blob/main/logo.png?raw=true)](https://github.com/fr0mhe11/openORBItal/blob/main/logo.png)
+내 `orbi.kr` 계정의 글을 목록으로 조회하고, 선택하여 **JSON/CSV 백업**하거나 안전하게 **일괄 삭제**하는 **C++20 + Qt 6 + Kirigami** 크로스플랫폼 앱입니다.
 
+## 주요 기능
 
+- **크로스플랫폼 단일 코드베이스**: Linux 데스크톱, Android, macOS 지원 (Kirigami 반응형 UI)
+- **일반 로그인 + 소셜 / 웹 로그인**:
+  - 일반 아이디/비밀번호 로그인
+  - 내장 브라우저 기반 소셜 / 웹 로그인(Apple·카카오·네이버 및 캡차·2단계 인증 계정 지원)
+  - 데스크톱은 비공개(off-the-record) `Qt6WebEngineWidgets`, Android는 네이티브 `WebView` 사용 후 종료 시 쿠키·캐시·저장소 즉시 파기
+  - *(Google·Facebook은 제공자 정책상 내장 브라우저 로그인이 제한될 수 있습니다.)*
+- **메모리 전용 세션 (Zero Auto-Persistence)**: 아이디/비밀번호, 세션 쿠키, 삭제 잠금 목록을 디스크나 외부 서버에 자동 저장하지 않습니다.
+- **3단계 삭제 잠금 보호**: 글 번호/URL 일괄 붙여넣기 및 `.txt`/`.csv`/`.json` 가져오기·내보내기를 지원하며, UI·컨트롤러·삭제 엔진 3중 가드로 잠긴 글 삭제를 원천 차단합니다.
+- **안전한 삭제 제어**: 삭제 요청 리다이렉트 차단(`ManualRedirectPolicy`), 429 `Retry-After` 자동 대기·재시도, AIMD 적응형 속도 조절 및 안전 모드, 모의 실행(Dry-run), 삭제 전 개수 직접 입력 확인.
 
+## 소스에서 빌드 (Linux / openSUSE Tumbleweed)
 
-
-
-## 설치
-
-Releases 에서 appimage 으로 실행하거나 
-.rpm .deb 으로 설치
-
-
-
-로그인은 아이디/비밀번호로 사이트에 직접 POST하는 방식 한 가지뿐입니다. 소셜 로그인·캡차·
-2단계 인증이 걸린 계정은 지원하지 않습니다.
-
-아이디/비밀번호도, 세션 쿠키도 디스크에 저장하지 않습니다. 로그인 정보는 프로세스가
-살아 있는 동안 메모리에만 있고 창을 닫으면 사라지므로, 실행할 때마다 다시 로그인해야
-합니다.
-
-
-
-# 빌드
-프로젝트 디렉토리에서 
 ```bash
-bash packaging/build.sh
+sudo zypper install 'cmake(Qt6Core)' 'cmake(Qt6Gui)' 'cmake(Qt6Widgets)' \
+  'cmake(Qt6Network)' 'cmake(Qt6Qml)' 'cmake(Qt6Quick)' \
+  'cmake(Qt6QuickControls2)' 'cmake(Qt6Svg)' 'cmake(Qt6Test)' \
+  'cmake(Qt6WebEngineWidgets)' 'cmake(KF6Kirigami)'
+
+bash packaging/linux-build.sh
 ```
 
-`dist_pkgs/`에 세 개가 생깁니다.
+실행:
+```bash
+./build/openorbital        # Kirigami GUI
+./build/openorbital --cli  # 헤드리스 CLI 점검 모드
+```
 
-| 파일 | 형식 |
-|------|------|
-| `openorbital-<버전>-x86_64.AppImage` | AppImage |
-| `openorbital_<버전>_amd64.deb` | Debian/Ubuntu 계열 |
-| `openorbital-<버전>-1.<distro태그>.x86_64.rpm` | Fedora/RHEL 계열 |
+## 패키징 (v0.4.0)
 
-아이콘은 저장소 루트의 `logo.png`를 128/256/512px로 리사이즈해서 씁니다. 첫 실행 때
-`appimagetool`을 GitHub에서 받아 `packaging/tools/`에 캐시해 두고 다음부터는 재사용합니다
-(인터넷 연결 필요). `dpkg-deb`가 없는 환경(Fedora 등)을 기준으로 `.deb`는 `ar`로 직접
-조립하고, `.rpm`은 시스템 `rpmbuild`로 만듭니다.
+```bash
+# RPM (openSUSE / Fedora 로컬 rpmbuild)
+bash packaging/build-rpm.sh
 
-버전은 `pyproject.toml`의 `version` 값을 그대로 읽어 파일명에 씁니다. 버전을 올렸으면
-`packaging/build.sh`를 다시 실행하기 전에 `pyproject.toml`부터 고치세요.
+# DEB (Podman Debian Trixie 컨테이너)
+bash packaging/build-deb.sh
+
+# AppImage (Podman + linuxdeploy)
+bash packaging/build-appimage.sh
+
+# Android APK (Podman KDE Qt6 Android 컨테이너)
+bash packaging/android-build.sh
+```
+
+macOS (`.dmg`) 패키지는 `v*` 태그 푸시 시 GitHub Actions(`.github/workflows/release-macos.yml`)에서 자동 빌드됩니다.
+
+## 라이선스
+
+[GNU General Public License v3.0](LICENSE)

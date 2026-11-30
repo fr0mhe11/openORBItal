@@ -1,8 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=OpenOrbital
-Comment=Desktop manager for your own orbi.kr posts and comments
+Name=openORBItal
+Comment=내 orbi.kr 계정의 글을 조회·백업·삭제하는 Qt/Kirigami 도구
 Exec=openorbital
 Icon=openorbital
 Categories=Utility;
 Terminal=false
+
