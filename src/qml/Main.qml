@@ -43,8 +43,12 @@ Kirigami.ApplicationWindow {
         modal: !root.wideScreen || !root.sidebarPinned
         collapsible: false
         handleVisible: false
-        handle: Item {}
         drawerOpen: !modal
+        Component.onCompleted: {
+            if (handle) {
+                handle.visible = false
+            }
+        }
         width: Kirigami.Units.gridUnit * 16
 
         onModalChanged: {
