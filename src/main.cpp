@@ -3,6 +3,7 @@
 #include "core/Models.h"
 
 #include <QCommandLineParser>
+#include <QFile>
 #include <QIcon>
 #include <QImage>
 #include <QPixmap>
@@ -15,11 +16,12 @@
 
 #ifdef Q_OS_ANDROID
 #include <QGuiApplication>
-#ifdef OPENORBITAL_HAS_KICONTHEMES
-#include <KIconTheme>
-#endif
 #else
 #include <QApplication>
+#endif
+
+#ifdef OPENORBITAL_HAS_KICONTHEMES
+#include <KIconTheme>
 #endif
 
 #include <cstring>
@@ -58,8 +60,29 @@ int main(int argc, char *argv[])
 #ifdef OPENORBITAL_HAS_WEBENGINE
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
 #endif
+#if defined(Q_OS_MACOS) && defined(OPENORBITAL_HAS_KICONTHEMES)
+    // Must be called before QApplication so KIconEngine & KColorSchemeManager
+    // hook into Qt's icon loader for automatic light/dark SVG recoloring.
+    KIconTheme::initTheme();
+#endif
     QApplication app(argc, argv);
-#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+#if defined(Q_OS_MACOS)
+    {
+        const QString rccPath = QCoreApplication::applicationDirPath()
+            + QStringLiteral("/../Resources/breeze-icons.rcc");
+        if (QFile::exists(rccPath)) {
+            QResource::registerResource(rccPath);
+        }
+        QIcon::setThemeName(QStringLiteral("breeze"));
+        QIcon::setFallbackThemeName(QStringLiteral("breeze"));
+#ifdef OPENORBITAL_HAS_KICONTHEMES
+        KIconTheme::reconfigure();
+#endif
+    }
+    if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
+        QQuickStyle::setStyle(QStringLiteral("org.kde.breeze"));
+    }
+#elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
     if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
         QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));
     }

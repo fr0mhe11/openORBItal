@@ -158,18 +158,20 @@ set_target_properties(openorbital PROPERTIES
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
 )
 
+if(ANDROID OR APPLE)
+    find_package(KF6IconThemes QUIET)
+    if(TARGET KF6::IconThemes)
+        target_link_libraries(openorbital PRIVATE KF6::IconThemes)
+        target_compile_definitions(openorbital PRIVATE OPENORBITAL_HAS_KICONTHEMES=1)
+    endif()
+endif()
+
 if(ANDROID)
     find_package(ECM QUIET NO_MODULE)
     if(ECM_FOUND)
         list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
         include(KDEInstallDirs)
         include(ECMAddAndroidApk)
-    endif()
-
-    find_package(KF6IconThemes QUIET)
-    if(TARGET KF6::IconThemes)
-        target_link_libraries(openorbital PRIVATE KF6::IconThemes)
-        target_compile_definitions(openorbital PRIVATE OPENORBITAL_HAS_KICONTHEMES=1)
     endif()
 
     set_target_properties(openorbital PROPERTIES
