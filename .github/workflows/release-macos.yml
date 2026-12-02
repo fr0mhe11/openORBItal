@@ -172,12 +172,12 @@ jobs:
 
           # Ship GPLv3 license and Breeze color schemes (full Breeze icons are embedded in libKF6BreezeIcons.dylib)
           cp LICENSE "${APP_BUNDLE}/Contents/Resources/LICENSE"
-          if [ -d "${KF6_PREFIX}/share/color-schemes" ]; then
-            mkdir -p "${APP_BUNDLE}/Contents/Resources/color-schemes" \
-                     "${APP_BUNDLE}/Contents/Resources/share/color-schemes"
-            cp -R "${KF6_PREFIX}/share/color-schemes/." "${APP_BUNDLE}/Contents/Resources/color-schemes/"
-            cp -R "${KF6_PREFIX}/share/color-schemes/." "${APP_BUNDLE}/Contents/Resources/share/color-schemes/"
-          fi
+          mkdir -p "${APP_BUNDLE}/Contents/Resources/color-schemes" \
+                   "${APP_BUNDLE}/Contents/Resources/share/color-schemes"
+          while IFS= read -r -d '' cs; do
+            cp "${cs}" "${APP_BUNDLE}/Contents/Resources/color-schemes/"
+            cp "${cs}" "${APP_BUNDLE}/Contents/Resources/share/color-schemes/"
+          done < <(find "${KF6_PREFIX}" -type f -name "*.colors" -print0 2>/dev/null || true)
 
           # Copy all KF6 / Breeze QML modules and plugins into the bundle before macdeployqt
           if [ -d "${KF6_PREFIX}/lib/qml/org/kde" ]; then
@@ -189,12 +189,14 @@ jobs:
             cp -R "${KF6_PREFIX}/lib/plugins/." "${APP_BUNDLE}/Contents/PlugIns/"
           fi
 
-          # Pass every bundled KF6/QML binary to macdeployqt so all transitive dylibs
-          # (libKF6*, libintl, Qt frameworks) are copied and rewritten cleanly.
+          # Pass only the KF6 / Breeze plugins to macdeployqt so all transitive dylibs
+          # (libKF6*, libintl, Qt frameworks) are copied and rewritten without re-scanning Qt plugins.
           EXTRA_EXECS=()
           while IFS= read -r -d '' bin; do
             EXTRA_EXECS+=("-executable=${bin}")
-          done < <(find "${APP_BUNDLE}/Contents/PlugIns" "${APP_BUNDLE}/Contents/Resources/qml" \
+          done < <(find "${APP_BUNDLE}/Contents/PlugIns/kf6" \
+                        "${APP_BUNDLE}/Contents/PlugIns/kiconthemes6" \
+                        "${APP_BUNDLE}/Contents/Resources/qml/org/kde" \
             -type f \( -name "*.dylib" -o -name "*.so" \) -print0 2>/dev/null || true)
 
           "${QT_PREFIX}/bin/macdeployqt" "${APP_BUNDLE}" \
@@ -207,9 +209,9 @@ jobs:
 
           echo "==> Verifying bundled assets inside ${APP_BUNDLE}"
           ls -lh "${APP_BUNDLE}/Contents/Frameworks/"*BreezeIcons* || true
-          ls -la "${APP_BUNDLE}/Contents/Resources/color-schemes/"
-          ls -la "${APP_BUNDLE}/Contents/Resources/qml/org/kde/"
-          find "${APP_BUNDLE}/Contents/PlugIns" -maxdepth 4 -name "*breeze*" -o -name "*kicon*"
+          ls -la "${APP_BUNDLE}/Contents/Resources/color-schemes/" || true
+          ls -la "${APP_BUNDLE}/Contents/Resources/qml/org/kde/" || true
+          find "${APP_BUNDLE}/Contents/PlugIns" -maxdepth 4 \( -name "*breeze*" -o -name "*kicon*" \) || true
 
           # Ad-hoc code sign for Apple Silicon
           codesign --force --deep --sign - "${APP_BUNDLE}"
