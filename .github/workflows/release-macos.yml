@@ -105,6 +105,12 @@ jobs:
             "https://download.kde.org/stable/frameworks/${KF6_SERIES}/kcolorscheme-${KF6_VERSION}.tar.xz" \
             kcolorscheme "kcolorscheme-${KF6_VERSION}"
 
+          # Build official KF6BreezeIcons library (embeds full Breeze icon theme at :/icons/breeze)
+          build_kde_tarball \
+            "https://download.kde.org/stable/frameworks/${KF6_SERIES}/breeze-icons-${KF6_VERSION}.tar.xz" \
+            breeze-icons "breeze-icons-${KF6_VERSION}" \
+            -DSKIP_INSTALL_ICONS=ON -DICONS_LIBRARY=ON -DWITH_ICON_GENERATION=OFF
+
           build_kde_tarball \
             "https://download.kde.org/stable/frameworks/${KF6_SERIES}/kiconthemes-${KF6_VERSION}.tar.xz" \
             kiconthemes "kiconthemes-${KF6_VERSION}"
@@ -119,19 +125,6 @@ jobs:
             "https://download.kde.org/stable/plasma/${PLASMA_VERSION}/qqc2-breeze-style-${PLASMA_VERSION}.tar.xz" \
             qqc2-breeze-style "qqc2-breeze-style-${PLASMA_VERSION}"
 
-          # Package the full Breeze icon theme (14,000+ icons) into a single binary .rcc
-          echo "==> Building full breeze-icons.rcc"
-          cd "${SRC_DIR}"
-          curl -fL -o breeze-icons.tar.xz \
-            "https://download.kde.org/stable/frameworks/${KF6_SERIES}/breeze-icons-${KF6_VERSION}.tar.xz"
-          tar xf breeze-icons.tar.xz
-          RCC_BIN="$(find "${QT_PREFIX}" -name rcc -type f | head -n 1)"
-          mkdir -p "${KF6_PREFIX}/share"
-          python3 "${GITHUB_WORKSPACE}/packaging/build-breeze-rcc.py" \
-            --icons-dir "${SRC_DIR}/breeze-icons-${KF6_VERSION}/icons" \
-            --rcc "${RCC_BIN}" \
-            --output "${KF6_PREFIX}/share/breeze-icons.rcc" \
-            --work-dir "${SRC_DIR}/breeze-rcc-work"
           rm -rf "${SRC_DIR}"
 
       - name: Build and test openORBItal
@@ -169,9 +162,8 @@ jobs:
           /usr/libexec/PlistBuddy -c "Delete :CFBundleIconFile" "${APP_BUNDLE}/Contents/Info.plist" 2>/dev/null || true
           /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string openorbital.icns" "${APP_BUNDLE}/Contents/Info.plist"
 
-          # Ship GPLv3 license, full Breeze icon theme (.rcc), and Breeze color schemes
+          # Ship GPLv3 license and Breeze color schemes (full Breeze icons are embedded in libKF6BreezeIcons.dylib)
           cp LICENSE "${APP_BUNDLE}/Contents/Resources/LICENSE"
-          cp "${KF6_PREFIX}/share/breeze-icons.rcc" "${APP_BUNDLE}/Contents/Resources/breeze-icons.rcc"
           if [ -d "${KF6_PREFIX}/share/color-schemes" ]; then
             mkdir -p "${APP_BUNDLE}/Contents/Resources/color-schemes" \
                      "${APP_BUNDLE}/Contents/Resources/share/color-schemes"
@@ -206,7 +198,7 @@ jobs:
             -always-overwrite
 
           echo "==> Verifying bundled assets inside ${APP_BUNDLE}"
-          ls -lh "${APP_BUNDLE}/Contents/Resources/breeze-icons.rcc"
+          ls -lh "${APP_BUNDLE}/Contents/Frameworks/"*BreezeIcons* || true
           ls -la "${APP_BUNDLE}/Contents/Resources/color-schemes/"
           ls -la "${APP_BUNDLE}/Contents/Resources/qml/org/kde/"
           find "${APP_BUNDLE}/Contents/PlugIns" -maxdepth 4 -name "*breeze*" -o -name "*kicon*"
