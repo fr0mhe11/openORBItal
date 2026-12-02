@@ -35,7 +35,7 @@ jobs:
 
       - name: Restore cached KF6 + Breeze prefix
         id: kf6-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: /tmp/kf6-prefix
           key: macos-15-kf6-${{ env.KF6_VERSION }}-plasma-${{ env.PLASMA_VERSION }}-v1
@@ -127,6 +127,13 @@ jobs:
 
           rm -rf "${SRC_DIR}"
 
+      - name: Save KF6 + Breeze prefix cache
+        if: steps.kf6-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/kf6-prefix
+          key: macos-15-kf6-${{ env.KF6_VERSION }}-plasma-${{ env.PLASMA_VERSION }}-v1
+
       - name: Build and test openORBItal
         run: |
           set -euo pipefail
@@ -159,6 +166,7 @@ jobs:
             fi
           done
           iconutil -c icns "${ICONSET}" -o "${APP_BUNDLE}/Contents/Resources/openorbital.icns"
+          chmod u+w "${APP_BUNDLE}/Contents/Info.plist"
           /usr/libexec/PlistBuddy -c "Delete :CFBundleIconFile" "${APP_BUNDLE}/Contents/Info.plist" 2>/dev/null || true
           /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string openorbital.icns" "${APP_BUNDLE}/Contents/Info.plist"
 
