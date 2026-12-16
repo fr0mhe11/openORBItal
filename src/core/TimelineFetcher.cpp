@@ -6,6 +6,8 @@
 #include <QJsonObject>
 #include <QNetworkReply>
 
+#include <algorithm>
+
 namespace orbi {
 
 TimelineFetcher::TimelineFetcher(QObject *parent)
@@ -20,7 +22,8 @@ void TimelineFetcher::start(
     int limit,
     bool safeMode,
     std::optional<qint64> paceOverrideMs,
-    const QSet<QString> &lockedIdsToExcludeFromLimit)
+    const QSet<QString> &lockedIdsToExcludeFromLimit,
+    int rateLimitSecondMs)
 {
     if (m_running) {
         return;
@@ -37,6 +40,7 @@ void TimelineFetcher::start(
     m_offset = 0;
     m_pageSize = safeMode ? std::nullopt : std::optional<int>(config::kTimelinePageSize);
     m_consecutiveRateLimits = 0;
+    m_rateLimitSecondMs = std::max(1, rateLimitSecondMs);
     m_seenIds.clear();
     m_lockedIds.clear();
     for (const QString &rawId : lockedIdsToExcludeFromLimit) {
@@ -45,6 +49,7 @@ void TimelineFetcher::start(
         }
     }
     m_unlockedCount = 0;
+    m_limitReached = false;
     m_posts.clear();
     m_stopRequested = false;
     m_inFlight = false;
@@ -118,7 +123,17 @@ void TimelineFetcher::fetchCurrentPage()
             reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QByteArray body = reply->readAll();
 
+        // An expired session redirects the API call to login.orbi.kr; without this
+        // check it surfaced as a confusing "응답을 해석할 수 없습니다" after a retry.
+        if (reply->url().host().compare(QLatin1String(config::kLoginHost), Qt::CaseInsensitive) == 0) {
+            Q_EMIT sessionExpired();
+            finishError(QStringLiteral("세션이 만료되었습니다. 다시 로그인하세요."));
+            return;
+        }
+
         // 429: back off and retry same offset without dropping `limit` probe.
+        // Honour Retry-After; without it wait kMinCooldownSec * attempt. The
+        // pacer alone is not enough (a fixed safe-mode pacer never backs off).
         if (httpStatus == 429) {
             ++m_consecutiveRateLimits;
             m_pacer.onRateLimited();
@@ -126,7 +141,17 @@ void TimelineFetcher::fetchCurrentPage()
                 finishError(QStringLiteral("429 Too Many Requests: %1").arg(urlStr));
                 return;
             }
-            scheduleNextPage();
+            if (m_stopRequested) {
+                finishSuccess();
+                return;
+            }
+            const double waitSec = selectors::parseRetryAfterSeconds(reply->rawHeader("Retry-After"))
+                                       .value_or(static_cast<double>(config::kMinCooldownSec)
+                                                 * m_consecutiveRateLimits);
+            const qint64 waitMs = std::max(
+                m_pacer.delayBeforeNextMs(),
+                static_cast<qint64>(waitSec * m_rateLimitSecondMs));
+            m_paceTimer.start(static_cast<int>(waitMs));
             return;
         }
 
@@ -214,16 +239,19 @@ void TimelineFetcher::fetchCurrentPage()
             }
             // When locked IDs are excluded from the fetch cap (e.g. Delete Mode with 300+
             // locked posts), keep walking until `m_limit` unlocked posts are collected.
+            // Count only own posts kept in m_posts; other authors' items that the
+            // timeline returns must not eat into the cap.
             const int counted = m_lockedIds.isEmpty()
-                ? static_cast<int>(m_seenIds.size())
+                ? static_cast<int>(m_posts.size())
                 : m_unlockedCount;
             if (counted >= m_limit) {
                 hitLimit = true;
+                m_limitReached = true;
                 break;
             }
         }
 
-        Q_EMIT progress(m_seenIds.size(), m_page);
+        Q_EMIT progress(static_cast<int>(m_posts.size()), m_page);
 
         if (hitLimit || m_stopRequested) {
             finishSuccess();

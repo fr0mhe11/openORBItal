@@ -6,6 +6,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QTimer>
+#include <QUrl>
 #include <QVector>
 
 #include <functional>
@@ -18,6 +19,7 @@ struct MockResponse {
     QMap<QByteArray, QByteArray> headers;
     QNetworkReply::NetworkError networkError = QNetworkReply::NoError;
     QString errorString;
+    QUrl finalUrl; // set to simulate where QNAM ended up after following redirects
 };
 
 struct RecordedRequest {
@@ -39,7 +41,7 @@ public:
     {
         setOperation(op);
         setRequest(req);
-        setUrl(req.url());
+        setUrl(resp.finalUrl.isValid() ? resp.finalUrl : req.url());
 
         if (resp.statusCode > 0) {
             setAttribute(QNetworkRequest::HttpStatusCodeAttribute, resp.statusCode);

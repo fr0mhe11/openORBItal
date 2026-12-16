@@ -108,6 +108,9 @@ struct ActionResult {
     ActionStatus status = ActionStatus::Failed;
     QString message;
     std::optional<double> retryAfterSec;
+    // Server redirected the delete (to the login page): the session is gone and
+    // every remaining row would fail the same way.
+    bool sessionExpired = false;
 
     [[nodiscard]] bool ok() const
     {
@@ -124,6 +127,7 @@ struct BatchSummary {
     int failed = 0;
     int rateLimited = 0;
     bool aborted = false;
+    bool sessionExpired = false;
 
     void add(const ActionResult &result)
     {

@@ -10,8 +10,19 @@
 
 namespace orbi {
 
-QString Exporter::escapeCsvField(const QString &field)
+QString Exporter::escapeCsvField(const QString &rawField)
 {
+    // Spreadsheet apps run cells starting with = + - @ (or tab/CR) as formulas.
+    // Post titles are user text, so neutralise them with a leading apostrophe.
+    QString field = rawField;
+    if (!field.isEmpty()) {
+        const QChar first = field.front();
+        if (first == QLatin1Char('=') || first == QLatin1Char('+') || first == QLatin1Char('-')
+            || first == QLatin1Char('@') || first == QLatin1Char('\t') || first == QLatin1Char('\r')) {
+            field.prepend(QLatin1Char('\''));
+        }
+    }
+
     bool needsQuoting = false;
     for (const QChar ch : field) {
         if (ch == QLatin1Char(',') || ch == QLatin1Char('"')
@@ -44,7 +55,15 @@ ExportResult Exporter::exportPosts(
     }
 
     const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
-    const QString stem = QStringLiteral("orbi_backup_%1_%2").arg(modeKey, stamp);
+    const QString baseStem = QStringLiteral("orbi_backup_%1_%2").arg(modeKey, stamp);
+
+    // Two exports within the same second would otherwise overwrite each other.
+    QString stem = baseStem;
+    for (int n = 1; QFile::exists(dir.filePath(stem + QStringLiteral(".json")))
+                    || QFile::exists(dir.filePath(stem + QStringLiteral(".csv")));
+         ++n) {
+        stem = QStringLiteral("%1-%2").arg(baseStem).arg(n);
+    }
 
     const QString jsonPath = dir.filePath(stem + QStringLiteral(".json"));
     const QString csvPath = dir.filePath(stem + QStringLiteral(".csv"));

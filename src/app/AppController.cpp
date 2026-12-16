@@ -6,9 +6,6 @@
 #include <QClipboard>
 #include <QFile>
 #include <QGuiApplication>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QMargins>
 #include <QUrl>
 #include <QWindow>
@@ -34,10 +31,13 @@ AppController::AppController(QObject *parent)
     });
 
     connect(&m_client, &OrbiClient::loginFailed, this, [this](const QString &message) {
+        const bool wasLoggedIn = m_loggedIn;
         m_loggingIn = false;
         m_loggedIn = false;
         Q_EMIT loggingInChanged();
-        Q_EMIT loggedInChanged();
+        if (wasLoggedIn) {
+            Q_EMIT loggedInChanged();
+        }
         Q_EMIT actionAvailabilityChanged();
         setStatusText(QStringLiteral("로그아웃 상태"));
         m_logModel.append(QStringLiteral("로그인 실패: %1").arg(message));
@@ -56,14 +56,24 @@ AppController::AppController(QObject *parent)
 
         if (stoppedEarly) {
             m_logModel.append(QStringLiteral("중단됨 — %1건까지 불러왔습니다").arg(posts.size()));
-        } else if (posts.size() >= config::kMaxFetchPosts) {
-            m_logModel.append(QStringLiteral("%1건 불러옴 (한도 %2개에서 멈춤)")
-                                  .arg(posts.size())
-                                  .arg(config::kMaxFetchPosts));
+        } else if (m_fetcher.limitReached()) {
+            // In Delete Mode locked posts don't count toward the cap, so posts.size()
+            // can exceed it; say which number the cap applied to.
+            const bool lockedExcluded = modeIsDestructive(m_mode) && !m_lockedIdSet.isEmpty();
+            m_logModel.append(lockedExcluded
+                ? QStringLiteral("%1건 불러옴 (잠금 제외 한도 %2개에서 멈춤)")
+                      .arg(posts.size())
+                      .arg(config::kMaxFetchPosts)
+                : QStringLiteral("%1건 불러옴 (한도 %2개에서 멈춤)")
+                      .arg(posts.size())
+                      .arg(config::kMaxFetchPosts));
         } else {
             m_logModel.append(QStringLiteral("%1건 불러옴").arg(posts.size()));
         }
     });
+
+    // failed() follows and shows the error dialog.
+    connect(&m_fetcher, &TimelineFetcher::sessionExpired, this, &AppController::dropExpiredSession);
 
     connect(&m_fetcher, &TimelineFetcher::failed, this, [this](const QString &message) {
         setBusy(false);
@@ -109,6 +119,12 @@ AppController::AppController(QObject *parent)
             msg += QStringLiteral(" (중단됨)");
         }
         m_logModel.append(msg);
+        if (summary.sessionExpired) {
+            dropExpiredSession();
+            Q_EMIT errorOccurred(QStringLiteral("세션 만료"),
+                                 QStringLiteral("로그인 세션이 만료되어 삭제를 멈췄습니다. 다시 로그인하세요.\n") + msg);
+            return;
+        }
         Q_EMIT infoToast(msg);
     });
 
@@ -482,67 +498,6 @@ void AppController::copyAllLockedIds()
     Q_EMIT infoToast(QStringLiteral("잠금 번호 %1건을 클립보드에 복사했습니다.").arg(m_lockedIds.size()));
 }
 
-QStringList AppController::extractLockIdsFromFileBytes(const QByteArray &bytes, const QString &filePath)
-{
-    QByteArray clean = bytes;
-    if (clean.startsWith(QByteArray("\xEF\xBB\xBF", 3))) {
-        clean.remove(0, 3);
-    }
-
-    QStringList out;
-    auto addIfValid = [&](const QString &candidate) {
-        if (const auto norm = selectors::normalizeLockId(candidate); norm.has_value()) {
-            if (!out.contains(*norm)) {
-                out.append(*norm);
-            }
-        }
-    };
-
-    // 1. JSON backup exported by openORBItal (array of {id, url, ...})
-    if (filePath.endsWith(QStringLiteral(".json"), Qt::CaseInsensitive)
-        || clean.trimmed().startsWith('[')) {
-        QJsonParseError err{};
-        const QJsonDocument doc = QJsonDocument::fromJson(clean, &err);
-        if (err.error == QJsonParseError::NoError && doc.isArray()) {
-            for (const QJsonValue &val : doc.array()) {
-                if (val.isObject()) {
-                    const QJsonObject obj = val.toObject();
-                    addIfValid(obj.value(QStringLiteral("id")).toString());
-                    addIfValid(obj.value(QStringLiteral("url")).toString());
-                } else if (val.isString()) {
-                    addIfValid(val.toString());
-                }
-            }
-            return out;
-        }
-    }
-
-    // 2. CSV backup (first column is `id` when header starts with `id,`)
-    const QString text = QString::fromUtf8(clean);
-    if (filePath.endsWith(QStringLiteral(".csv"), Qt::CaseInsensitive)) {
-        const QStringList lines = text.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-        for (const QString &rawLine : lines) {
-            const QString line = rawLine.trimmed();
-            if (line.isEmpty() || line.startsWith(QStringLiteral("id,"), Qt::CaseInsensitive)) {
-                continue;
-            }
-            const qsizetype comma = line.indexOf(QLatin1Char(','));
-            const QString firstCol = (comma >= 0 ? line.left(comma) : line).trimmed();
-            QString unquoted = firstCol;
-            if (unquoted.size() >= 2 && unquoted.startsWith(QLatin1Char('"')) && unquoted.endsWith(QLatin1Char('"'))) {
-                unquoted = unquoted.mid(1, unquoted.size() - 2);
-            }
-            addIfValid(unquoted);
-        }
-        if (!out.isEmpty()) {
-            return out;
-        }
-    }
-
-    // 3. Plain text (numbers or orbi.kr URLs separated by newlines/spaces/commas)
-    return selectors::parseLockIds(text);
-}
-
 void AppController::importLockedIdsFromFile(const QString &fileUrlOrPath)
 {
     const QString path = platform::normalizeDirectoryPath(fileUrlOrPath);
@@ -553,7 +508,7 @@ void AppController::importLockedIdsFromFile(const QString &fileUrlOrPath)
         return;
     }
 
-    const QStringList parsed = extractLockIdsFromFileBytes(file.readAll(), path);
+    const QStringList parsed = selectors::extractLockIdsFromFile(file.readAll(), path);
     if (parsed.isEmpty()) {
         Q_EMIT infoToast(QStringLiteral("파일에서 유효한 글 번호를 찾지 못했습니다."));
         return;
@@ -614,6 +569,21 @@ void AppController::syncLockedIds()
     m_postModel.setLockedIds(m_lockedIdSet);
     Q_EMIT lockedIdsChanged();
     Q_EMIT actionAvailabilityChanged();
+}
+
+void AppController::dropExpiredSession()
+{
+    // Drop the dead session so the UI goes back to login instead of letting the
+    // user fire more requests that will all redirect.
+    m_client.resetSession();
+    if (!m_loggedIn) {
+        return;
+    }
+    m_loggedIn = false;
+    Q_EMIT loggedInChanged();
+    Q_EMIT actionAvailabilityChanged();
+    setStatusText(QStringLiteral("로그아웃 상태"));
+    m_logModel.append(QStringLiteral("세션 만료 — 다시 로그인하세요"));
 }
 
 void AppController::setBusy(bool busy, bool cancellable)

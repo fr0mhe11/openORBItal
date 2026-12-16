@@ -576,6 +576,9 @@ Kirigami.ApplicationWindow {
         function onLoggedInChanged() {
             if (appController.loggedIn) {
                 root.pageStack.replace(postsPageComponent)
+            } else {
+                // Session expired mid-batch: back to login.
+                root.pageStack.replace(loginPageComponent)
             }
         }
 

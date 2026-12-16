@@ -92,7 +92,7 @@ int main(int argc, char *argv[])
     QCoreApplication::setOrganizationName(QStringLiteral("openORBItal"));
     QCoreApplication::setOrganizationDomain(QStringLiteral("openorbital.github.io"));
     QCoreApplication::setApplicationName(QStringLiteral("openORBItal"));
-    QCoreApplication::setApplicationVersion(QStringLiteral("0.4.0"));
+    QCoreApplication::setApplicationVersion(QStringLiteral("0.4.1"));
     QGuiApplication::setDesktopFileName(QStringLiteral("openorbital"));
 
     QCommandLineParser parser;

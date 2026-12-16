@@ -6,6 +6,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QElapsedTimer>
 #include <QSignalSpy>
 #include <QtTest>
 
@@ -39,6 +40,21 @@ private Q_SLOTS:
             QCOMPARE(client.userId(), QStringLiteral("55555"));
             QCOMPARE(nam.recorded.size(), 2);
             QCOMPARE(nam.recorded[0].request.rawHeader("X-Requested-With"), QByteArray("XMLHttpRequest"));
+        }
+
+        // Form body: '+', '%', '&', '=' and space in the password must all be percent-encoded
+        {
+            MockNetworkAccessManager nam([](const RecordedRequest &) -> MockResponse {
+                return {401, R"({"message":"x"})", {}, QNetworkReply::NoError, {}};
+            });
+            OrbiClient client(&nam);
+            QSignalSpy failSpy(&client, &OrbiClient::loginFailed);
+            client.login(QStringLiteral("al+ice"), QStringLiteral("a+b c&d=%41한"));
+            QVERIFY(failSpy.wait(1000));
+            QCOMPARE(nam.recorded.size(), 1);
+            QCOMPARE(nam.recorded[0].body,
+                     QByteArray("url=https%3A%2F%2Forbi.kr%2F&username=al%2Bice"
+                                "&password=a%2Bb%20c%26d%3D%2541%ED%95%9C"));
         }
 
         // 401 JSON message extraction
@@ -189,7 +205,7 @@ private Q_SLOTS:
 
         TimelineFetcher fetcher;
         QSignalSpy doneSpy(&fetcher, &TimelineFetcher::finished);
-        fetcher.start(&client, 300, false, /*paceOverrideMs=*/1);
+        fetcher.start(&client, 300, false, /*paceOverrideMs=*/1, {}, /*rateLimitSecondMs=*/1);
 
         QVERIFY(doneSpy.wait(2000));
         const auto args = doneSpy.takeFirst();
@@ -245,7 +261,7 @@ private Q_SLOTS:
                 }
                 return {200, R"({"success":true})", {}, QNetworkReply::NoError, {}};
             }
-            // Remaining rows return 302 (session expired) -> 3 consecutive failures abort batch
+            // Remaining rows return 302 (session expired) -> batch aborts on the first one
             return {302, {}, {{"Location", "https://login.orbi.kr/login"}}, QNetworkReply::NoError, {}};
         });
 
@@ -280,9 +296,11 @@ private Q_SLOTS:
         QCOMPARE(post2Attempts, 2);
         QCOMPARE(summary.skipped, 1);  // p1 (404)
         QCOMPARE(summary.deleted, 1);  // p2 (retried after 429 -> 200)
-        QCOMPARE(summary.failed, 3);   // p3, p4, p5 (302 -> session expired)
-        QVERIFY(summary.aborted);      // p6 never sent
-        QCOMPARE(rowSpy.count(), 5);
+        QCOMPARE(summary.failed, 1);   // p3 (302 -> session expired)
+        QVERIFY(summary.sessionExpired);
+        QVERIFY(summary.aborted);      // p4..p6 never sent
+        QCOMPARE(rowSpy.count(), 3);
+        QCOMPARE(nam.recorded.size(), 4); // p1, p2 x2, p3
     }
 
     void deleter_hardBlocksLockedPostFromHttpDelete()
@@ -374,6 +392,90 @@ private Q_SLOTS:
         QCOMPARE(posts.size(), 4);
         QCOMPARE(posts[2].id, QStringLiteral("00080000003"));
         QCOMPARE(posts[3].id, QStringLiteral("00080000004"));
+    }
+
+    void timeline_otherAuthorsDoNotCountTowardLimit()
+    {
+        MockNetworkAccessManager nam([](const RecordedRequest &rec) -> MockResponse {
+            const QString url = rec.request.url().toString();
+            if (url.contains(QStringLiteral("offset=0"))) {
+                return {200,
+                        R"({"success": true, "data": {"offset": 2, "posts": [
+                            {"url": "/00081000001/mine", "title": "내 글", "author": {"imin": 777}},
+                            {"url": "/00081000002/other", "title": "남의 글", "author": {"imin": 999}}
+                        ]}})",
+                        {}, QNetworkReply::NoError, {}};
+            }
+            return {200,
+                    R"({"success": true, "data": {"offset": 4, "posts": [
+                        {"url": "/00081000003/mine2", "title": "내 글2", "author": {"imin": 777}}
+                    ]}})",
+                    {}, QNetworkReply::NoError, {}};
+        });
+
+        OrbiClient client(&nam);
+        client.setAuthenticatedForTesting(QStringLiteral("777"));
+
+        TimelineFetcher fetcher;
+        QSignalSpy doneSpy(&fetcher, &TimelineFetcher::finished);
+        fetcher.start(&client, /*limit=*/2, /*safeMode=*/true, /*paceOverrideMs=*/1);
+
+        QVERIFY(doneSpy.wait(2000));
+        const auto posts = doneSpy.takeFirst().at(0).value<QVector<Post>>();
+        QCOMPARE(posts.size(), 2);
+        QCOMPARE(posts[0].id, QStringLiteral("00081000001"));
+        QCOMPARE(posts[1].id, QStringLiteral("00081000003"));
+    }
+
+    void timeline_redirectToLoginReportsSessionExpired()
+    {
+        MockNetworkAccessManager nam([](const RecordedRequest &) -> MockResponse {
+            MockResponse r{200, "<html>login</html>", {}, QNetworkReply::NoError, {}};
+            r.finalUrl = QUrl(QStringLiteral("https://login.orbi.kr/login?url=x"));
+            return r;
+        });
+        OrbiClient client(&nam);
+        client.setAuthenticatedForTesting(QStringLiteral("777"));
+
+        TimelineFetcher fetcher;
+        QSignalSpy expiredSpy(&fetcher, &TimelineFetcher::sessionExpired);
+        QSignalSpy failSpy(&fetcher, &TimelineFetcher::failed);
+        fetcher.start(&client, 300, false, /*paceOverrideMs=*/1);
+
+        QVERIFY(failSpy.wait(2000));
+        QCOMPARE(expiredSpy.count(), 1);
+        QCOMPARE(nam.recorded.size(), 1); // no pointless limit-fallback retry
+        QVERIFY(failSpy.takeFirst().at(0).toString().contains(QStringLiteral("세션")));
+    }
+
+    void timeline_429HonoursRetryAfter()
+    {
+        int calls = 0;
+        MockNetworkAccessManager nam([&](const RecordedRequest &) -> MockResponse {
+            if (++calls == 1) {
+                return {429, {}, {{"Retry-After", "30"}}, QNetworkReply::NoError, {}};
+            }
+            return {200,
+                    R"({"success": true, "data": {"offset": null, "posts": [
+                        {"url": "/00082000001/a", "title": "a", "author": {"imin": 777}}
+                    ]}})",
+                    {}, QNetworkReply::NoError, {}};
+        });
+
+        OrbiClient client(&nam);
+        client.setAuthenticatedForTesting(QStringLiteral("777"));
+
+        TimelineFetcher fetcher;
+        QSignalSpy doneSpy(&fetcher, &TimelineFetcher::finished);
+        QElapsedTimer elapsed;
+        elapsed.start();
+        // safe mode = fixed pacer, which used to retry 429s with no extra wait
+        fetcher.start(&client, 300, /*safeMode=*/true, /*paceOverrideMs=*/1, {}, /*rateLimitSecondMs=*/10);
+
+        QVERIFY(doneSpy.wait(3000));
+        QCOMPARE(calls, 2);
+        // Retry-After 30 "seconds" x 10ms; the no-header fallback would be only 50ms
+        QVERIFY2(elapsed.elapsed() >= 250, qPrintable(QString::number(elapsed.elapsed())));
     }
 };
 

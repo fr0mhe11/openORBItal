@@ -6,9 +6,30 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkReply>
-#include <QUrlQuery>
+#include <QUrl>
 
 namespace orbi {
+
+namespace {
+
+// application/x-www-form-urlencoded body. QUrlQuery leaves '+' (and literal
+// "%xx") unescaped, which form decoders turn into ' ' / other bytes, so encode
+// every key and value ourselves: only unreserved characters stay literal.
+QByteArray formEncode(const QList<QPair<QString, QString>> &fields)
+{
+    QByteArray out;
+    for (const auto &[key, value] : fields) {
+        if (!out.isEmpty()) {
+            out += '&';
+        }
+        out += QUrl::toPercentEncoding(key);
+        out += '=';
+        out += QUrl::toPercentEncoding(value);
+    }
+    return out;
+}
+
+} // namespace
 
 OrbiClient::OrbiClient(QNetworkAccessManager *externalNam, QObject *parent)
     : QObject(parent)
@@ -83,14 +104,12 @@ void OrbiClient::login(const QString &userId, const QString &password)
         QNetworkRequest::RedirectPolicyAttribute,
         QNetworkRequest::NoLessSafeRedirectPolicy);
 
-    QUrlQuery form;
-    form.addQueryItem(
-        QString::fromLatin1(selectors::kLoginFieldReturnUrl),
-        QString::fromLatin1(config::kSite) + QLatin1Char('/'));
-    form.addQueryItem(QString::fromLatin1(selectors::kLoginFieldId), userId);
-    form.addQueryItem(QString::fromLatin1(selectors::kLoginFieldPassword), password);
-
-    const QByteArray payload = form.toString(QUrl::FullyEncoded).toUtf8();
+    const QByteArray payload = formEncode({
+        {QString::fromLatin1(selectors::kLoginFieldReturnUrl),
+         QString::fromLatin1(config::kSite) + QLatin1Char('/')},
+        {QString::fromLatin1(selectors::kLoginFieldId), userId},
+        {QString::fromLatin1(selectors::kLoginFieldPassword), password},
+    });
     QNetworkReply *reply = m_nam->post(req, payload);
 
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {

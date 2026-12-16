@@ -223,6 +223,13 @@ void BatchDeleter::finalizeCurrentRow(const ActionResult &result, bool cancelled
     Q_EMIT rowDone(result);
     Q_EMIT progress(m_doneCount, static_cast<int>(m_rows.size()));
 
+    if (result.sessionExpired) {
+        m_summary.sessionExpired = true;
+        m_summary.aborted = true;
+        finishBatch();
+        return;
+    }
+
     if (cancelledDuringCooldown || m_stopRequested) {
         m_summary.aborted = true;
         finishBatch();
@@ -272,7 +279,7 @@ ActionResult BatchDeleter::classifyHttpReply(
         return {postId, ActionStatus::Failed, QStringLiteral("요청 오류: %1").arg(networkErrorString), std::nullopt};
     }
     if (httpStatus >= 300 && httpStatus < 400) {
-        return {postId, ActionStatus::Failed, QStringLiteral("세션이 만료되었습니다. 다시 로그인하세요."), std::nullopt};
+        return {postId, ActionStatus::Failed, QStringLiteral("세션이 만료되었습니다. 다시 로그인하세요."), std::nullopt, true};
     }
     if (httpStatus == 429) {
         return {

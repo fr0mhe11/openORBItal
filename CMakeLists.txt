@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(openorbital
-    VERSION 0.4.0
+    VERSION 0.4.1
     DESCRIPTION "Cross-platform Qt 6 / Kirigami manager for your own orbi.kr posts"
     LANGUAGES CXX
 )
@@ -180,7 +180,7 @@ if(ANDROID)
         QT_ANDROID_MIN_SDK_VERSION 28
         QT_ANDROID_TARGET_SDK_VERSION 34
         QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
-        QT_ANDROID_VERSION_CODE 400
+        QT_ANDROID_VERSION_CODE 401
     )
 
     # libKirigamiPlatform.so is linked against the NDK's OpenMP runtime (libomp.so),

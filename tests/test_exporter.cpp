@@ -59,6 +59,32 @@ private Q_SLOTS:
         QVERIFY(csvText.startsWith(QStringLiteral("id,title,url,created_at\r\n")));
         QVERIFY(csvText.contains(QStringLiteral("\"한글 제목, \"\"따옴표\"\"\n줄바꿈\"")));
     }
+
+    void sameSecondExportsDoNotOverwrite()
+    {
+        QTemporaryDir dir;
+        const QVector<Post> a = {{QStringLiteral("00000000001"), QStringLiteral("a"), {}, {}}};
+        const QVector<Post> b = {{QStringLiteral("00000000002"), QStringLiteral("b"), {}, {}}};
+        const ExportResult r1 = Exporter::exportPosts(a, QStringLiteral("export_posts"), dir.path());
+        const ExportResult r2 = Exporter::exportPosts(b, QStringLiteral("export_posts"), dir.path());
+        QVERIFY(r1.ok && r2.ok);
+        QVERIFY(r1.paths[0] != r2.paths[0]);
+        QVERIFY(r1.paths[1] != r2.paths[1]);
+        QFile f(r1.paths[0]);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QVERIFY(f.readAll().contains("00000000001"));
+    }
+
+    void neutralisesSpreadsheetFormulaTitles()
+    {
+        QCOMPARE(Exporter::escapeCsvField(QStringLiteral("=HYPERLINK(\"x\")")),
+                 QStringLiteral("\"'=HYPERLINK(\"\"x\"\")\""));
+        QCOMPARE(Exporter::escapeCsvField(QStringLiteral("+1")), QStringLiteral("'+1"));
+        QCOMPARE(Exporter::escapeCsvField(QStringLiteral("-2")), QStringLiteral("'-2"));
+        QCOMPARE(Exporter::escapeCsvField(QStringLiteral("@SUM(A1)")), QStringLiteral("'@SUM(A1)"));
+        QCOMPARE(Exporter::escapeCsvField(QStringLiteral("00079186801")), QStringLiteral("00079186801"));
+        QCOMPARE(Exporter::escapeCsvField(QStringLiteral("수능 후기")), QStringLiteral("수능 후기"));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestExporter)

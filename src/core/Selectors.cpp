@@ -1,6 +1,9 @@
 #include "Selectors.h"
 #include "Config.h"
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLocale>
 #include <QRegularExpression>
 #include <QTimeZone>
@@ -252,6 +255,92 @@ std::optional<double> parseRetryAfterSeconds(const QByteArray &rawHeader, const 
         seconds,
         static_cast<double>(config::kMinCooldownSec),
         static_cast<double>(config::kMaxCooldownSec));
+}
+
+QStringList extractLockIdsFromFile(const QByteArray &bytes, const QString &filePath)
+{
+    QByteArray clean = bytes;
+    if (clean.startsWith(QByteArray("\xEF\xBB\xBF", 3))) {
+        clean.remove(0, 3);
+    }
+
+    QStringList out;
+    auto addIfValid = [&](const QString &candidate) {
+        if (const auto norm = normalizeLockId(candidate); norm.has_value()) {
+            if (!out.contains(*norm)) {
+                out.append(*norm);
+            }
+        }
+    };
+
+    // 1. JSON backup exported by openORBItal (array of {id, url, ...})
+    if (filePath.endsWith(QStringLiteral(".json"), Qt::CaseInsensitive)
+        || clean.trimmed().startsWith('[')) {
+        QJsonParseError err{};
+        const QJsonDocument doc = QJsonDocument::fromJson(clean, &err);
+        if (err.error == QJsonParseError::NoError && doc.isArray()) {
+            for (const QJsonValue &val : doc.array()) {
+                if (val.isObject()) {
+                    const QJsonObject obj = val.toObject();
+                    addIfValid(obj.value(QStringLiteral("id")).toString());
+                    addIfValid(obj.value(QStringLiteral("url")).toString());
+                } else if (val.isString()) {
+                    addIfValid(val.toString());
+                }
+            }
+            return out;
+        }
+    }
+
+    // 2. CSV backup: take the first field of each RFC 4180 record. Quoted fields
+    // (our titles) may contain commas and newlines, so a plain line split would
+    // read title fragments as extra post ids.
+    const QString text = QString::fromUtf8(clean);
+    if (filePath.endsWith(QStringLiteral(".csv"), Qt::CaseInsensitive)) {
+        QString firstField;
+        bool inQuotes = false;
+        bool inFirstField = true;
+        auto endRecord = [&]() {
+            const QString field = firstField.trimmed();
+            if (field.compare(QLatin1String("id"), Qt::CaseInsensitive) != 0) {
+                addIfValid(field);
+            }
+            firstField.clear();
+            inFirstField = true;
+        };
+        for (qsizetype i = 0; i < text.size(); ++i) {
+            const QChar ch = text.at(i);
+            if (inQuotes) {
+                if (ch == QLatin1Char('"')) {
+                    if (i + 1 < text.size() && text.at(i + 1) == QLatin1Char('"')) {
+                        if (inFirstField) {
+                            firstField += ch;
+                        }
+                        ++i;
+                    } else {
+                        inQuotes = false;
+                    }
+                } else if (inFirstField) {
+                    firstField += ch;
+                }
+            } else if (ch == QLatin1Char('"')) {
+                inQuotes = true;
+            } else if (ch == QLatin1Char(',')) {
+                inFirstField = false;
+            } else if (ch == QLatin1Char('\n')) {
+                endRecord();
+            } else if (ch != QLatin1Char('\r') && inFirstField) {
+                firstField += ch;
+            }
+        }
+        endRecord();
+        if (!out.isEmpty()) {
+            return out;
+        }
+    }
+
+    // 3. Plain text (numbers or orbi.kr URLs separated by newlines/spaces/commas)
+    return parseLockIds(text);
 }
 
 } // namespace orbi::selectors

@@ -116,6 +116,26 @@ private Q_SLOTS:
             QStringLiteral("00080577654, 80577654 https://orbi.kr/00012345678/abc invalid"));
         QCOMPARE(parsed, QStringList({QStringLiteral("80577654"), QStringLiteral("12345678")}));
     }
+
+    void extractLockIdsFromFile_csvJsonAndText()
+    {
+        // CSV as Exporter writes it: BOM, CRLF, quoted titles with commas/newlines
+        // whose fragments look like ids. Only the id column may be read.
+        const QByteArray csv = QByteArray("\xEF\xBB\xBF", 3)
+            + "id,title,url,created_at\r\n"
+              "00080577654,\"제목, 12345678\n87654321,가짜\",https://orbi.kr/00080577654/a,2026-01-01\r\n"
+              "\"00080577655\",\"\"\"따옴표\"\"\",https://orbi.kr/00080577655/b,2026-01-02\r\n";
+        QCOMPARE(selectors::extractLockIdsFromFile(csv, QStringLiteral("backup.CSV")),
+                 (QStringList{QStringLiteral("80577654"), QStringLiteral("80577655")}));
+
+        const QByteArray json = R"([{"id":"00080577654","url":"https://orbi.kr/00080577654/a"},"https://orbi.kr/00080577656/c"])";
+        QCOMPARE(selectors::extractLockIdsFromFile(json, QStringLiteral("backup.json")),
+                 (QStringList{QStringLiteral("80577654"), QStringLiteral("80577656")}));
+
+        const QByteArray text = "80577654\nhttps://orbi.kr/00080577657/d, 80577654";
+        QCOMPARE(selectors::extractLockIdsFromFile(text, QStringLiteral("locks.txt")),
+                 (QStringList{QStringLiteral("80577654"), QStringLiteral("80577657")}));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestSelectors)

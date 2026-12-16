@@ -1,4 +1,4 @@
-# openORBItal (v0.4.0)
+# openORBItal (v0.4.1)
 
 내 `orbi.kr` 계정의 글을 목록으로 조회하고, 선택하여 **JSON/CSV 백업**하거나 안전하게 **일괄 삭제**하는 **C++20 + Qt 6 + Kirigami** 크로스플랫폼 앱입니다.
 
@@ -31,7 +31,7 @@ bash packaging/linux-build.sh
 ./build/openorbital --cli  # 헤드리스 CLI 점검 모드
 ```
 
-## 패키징 (v0.4.0)
+## 패키징 (v0.4.1)
 
 ```bash
 # RPM (openSUSE / Fedora 로컬 rpmbuild)

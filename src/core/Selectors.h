@@ -33,5 +33,9 @@ std::optional<double> parseRetryAfterSeconds(
     const QByteArray &rawHeader,
     const QDateTime &nowUtc = QDateTime::currentDateTimeUtc());
 
+// Post ids (unpadded, deduped) from a lock-list file: openORBItal JSON/CSV
+// backups or plain text of numbers / orbi.kr URLs.
+QStringList extractLockIdsFromFile(const QByteArray &bytes, const QString &filePath);
+
 } // namespace orbi::selectors
 

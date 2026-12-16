@@ -158,9 +158,7 @@ private:
     void setCooldownText(const QString &text);
     void setProgress(int value, int max, bool indeterminate);
     void syncLockedIds();
-    [[nodiscard]] static QStringList extractLockIdsFromFileBytes(
-        const QByteArray &bytes,
-        const QString &filePath);
+    void dropExpiredSession();
 
     OrbiClient m_client;
     TimelineFetcher m_fetcher;
